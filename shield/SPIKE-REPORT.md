@@ -75,8 +75,35 @@ Known limits to settle before real value:
 - A sender can create two notes with the same commitment for one recipient, and only one can be spent. The note
   scanner must treat a repeated commitment as a single note.
 
-Still to do in Phase 1: ML-KEM note encryption and a note scanner, the relayer flow and the UI, then an independent
-review before any deployment.
+### Deployability fix: evaluators deployed separately
+
+The verifier used to deploy its 8 constraint evaluators in its constructor, so its initcode was **73 KB, over the
+48 KB EIP-3860 limit**: it could not have been deployed on Elysium. Foundry tests did not catch it; a local chain
+did. Each evaluator is now its own deployment, and the verifier takes their addresses and pins each by the hash of
+its runtime code (`AIRi_CODEHASH`, written by `gen-solidity.ts` after compiling the evaluators). Verifier initcode is
+now 8 KB. A test checks that swapped, missing or foreign evaluators are refused (`WrongEvaluator`). Deployment is
+9 transactions: `SpendVerifierDeploy.deploy()` does it in tests and scripts.
+
+### Wallet (`shield/src/wallet/`)
+
+| Piece | What it does |
+|---|---|
+| `keys.ts` | Shield keys from the account's master secret, in their own domain: spend key (Poseidon2), owner key, and an ML-KEM-768 pair whose secret key is the viewing key (sees incoming notes, cannot spend). Shielded address `anyxs1…` = owner key + encapsulation key + checksum. |
+| `memo.ts` | Each output's opening sealed to its owner with ML-KEM-768 + AES-256-GCM, bound to chain, pool and commitment; 1161 bytes. Accepted only if it recomputes the commitment it sits next to. Change and zero outputs get memos too, so every transaction looks alike. |
+| `scanner.ts` | Rebuilds the note tree from `Commitment` events, finds the wallet's notes by trial decryption, credits a repeated commitment once, marks spends from `Nullified` events, and checks its root against the pool's. |
+| `send.ts` | Builds and proves deposits, private transfers and withdrawals: picks notes, makes change, seals memos, binds the relayer and fee. |
+
+End to end on a local chain (`npx tsx scripts/e2e-anvil.ts`, 11/11): the real contracts are deployed (all under the
+initcode limit); Alice deposits 1 HYPE; pays Bob 0.4 HYPE privately through a relayer; Bob, who has only his own
+keys, finds the note by scanning the pool's events and withdraws 0.3 HYPE to a fresh address; every balance and the
+pool's holdings match to the wei; a proof made on a root that moved is refused and lands once proven again.
+Measured: **≈ 9.6M gas per transaction including calldata ≈ 0.005 HYPE at 0.5 gwei**; proving ≈ 4–5 s in Node.
+
+Relayer economics: the relayer pays that gas and is repaid only by the fee bound in the proof, so its fee must
+cover ≈ 0.005 HYPE plus a margin at today's base fee.
+
+Still to do in Phase 1: the relayer flow (a queue that proves on the latest root), the UI with in-worker proving,
+then an independent review before any deployment.
 
 ---
 

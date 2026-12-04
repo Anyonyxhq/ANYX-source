@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
-import { NoteTree, ownerKey, randomDigest, commitment, type Note } from "../src/spend/note.js";
+import { NoteTree, ownerKey, randomDigest, commitment, unpackDigest, type Note } from "../src/spend/note.js";
 import { POOL_DEPTH, NATIVE_TOKEN, dummyInput, provePoolTransaction, digestHex, type PoolTransaction } from "../src/spend/pool.js";
 
 const CHAIN_ID = 31337n;
@@ -43,6 +43,7 @@ const time = (label: string, f: () => PoolTransaction) => {
   const t0 = performance.now();
   const tx = f();
   txs.push(tx);
+  tree.insertPair(unpackDigest(BigInt(tx.commitments[0])), unpackDigest(BigInt(tx.commitments[1])));
   console.log(`${label}: ${((performance.now() - t0) / 1000).toFixed(1)} s, proof ${(tx.proof.length - 2) / 2} bytes`);
 };
 

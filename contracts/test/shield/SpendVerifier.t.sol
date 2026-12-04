@@ -3,6 +3,9 @@ pragma solidity ^0.8.28;
 
 import {Test, console} from "forge-std/Test.sol";
 import {SpendVerifier} from "../../src/shield/SpendVerifier.sol";
+import {SpendVerifierDeploy} from "../../src/shield/SpendVerifierDeploy.sol";
+import {SpendAirEval0} from "../../src/shield/SpendAirEval0.sol";
+import {SpendAirEval1} from "../../src/shield/SpendAirEval1.sol";
 
 /// Run with: FOUNDRY_PROFILE=shield forge test -vv
 /// The vector is produced by shield/scripts/gen-solidity.ts (a real 2-in-2-out spend at the production depth).
@@ -15,7 +18,7 @@ contract SpendVerifierTest is Test {
     uint256 constant P = 2013265921;
 
     function setUp() public {
-        verifier = new SpendVerifier();
+        verifier = SpendVerifierDeploy.deploy();
         string memory json = vm.readFile("test/vectors/shield-spend.json");
         proof = vm.parseJsonBytes(json, ".proof");
         publics = abi.decode(vm.parseJson(json, ".publics"), (uint256[]));
@@ -33,6 +36,45 @@ contract SpendVerifierTest is Test {
         console.log("verify execution gas ", used);
         console.log("calldata gas (EIP-2028)", cd);
         console.log("tx total (approx.)   ", used + cd + 21000);
+    }
+
+    /// The verifier refuses evaluators that are not the code generated for this circuit.
+    function test_pinsItsEvaluators() public {
+        address[8] memory airs;
+        for (uint256 i = 0; i < 8; i++) airs[i] = address(uint160(uint256(keccak256(abi.encode(i)))));
+        airs[0] = verifier.AIR0();
+        airs[1] = verifier.AIR1();
+        airs[2] = verifier.AIR2();
+        airs[3] = verifier.AIR3();
+        airs[4] = verifier.AIR4();
+        airs[5] = verifier.AIR5();
+        airs[6] = verifier.AIR6();
+        airs[7] = verifier.AIR7();
+        new SpendVerifier(airs); // the right set deploys
+
+        address[8] memory swapped = copy8(airs);
+        (swapped[0], swapped[1]) = (airs[1], airs[0]);
+        vm.expectRevert(abi.encodeWithSelector(SpendVerifier.WrongEvaluator.selector, 0));
+        new SpendVerifier(swapped);
+
+        address[8] memory empty = copy8(airs);
+        empty[5] = address(0x1234);
+        vm.expectRevert(abi.encodeWithSelector(SpendVerifier.WrongEvaluator.selector, 5));
+        new SpendVerifier(empty);
+
+        // an evaluator with different code (another chunk's code placed at a fresh address)
+        address[8] memory forged = copy8(airs);
+        address fake = address(0xFA4E);
+        vm.etch(fake, address(new SpendAirEval1()).code);
+        forged[0] = fake;
+        vm.expectRevert(abi.encodeWithSelector(SpendVerifier.WrongEvaluator.selector, 0));
+        new SpendVerifier(forged);
+        vm.etch(fake, address(new SpendAirEval0()).code); // identical code passes the pin, as intended
+        new SpendVerifier(forged);
+    }
+
+    function copy8(address[8] memory a) internal pure returns (address[8] memory b) {
+        for (uint256 i = 0; i < 8; i++) b[i] = a[i];
     }
 
     function calldataGas(bytes memory data) internal pure returns (uint256 g) {

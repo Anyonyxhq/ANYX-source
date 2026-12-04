@@ -83,8 +83,9 @@ export function poolSetup(): Setup {
 }
 
 /**
- * Proves one pool transaction against `tree` (the off-chain mirror of the pool at its current root) and appends
- * the two outputs to it. Checks the proof with the reference verifier before returning it.
+ * Proves one pool transaction against `tree` (the off-chain mirror of the pool at its current root). The tree is not
+ * changed: it follows the pool's Commitment events, so a transaction that never lands leaves it in step with the
+ * chain. Checks the proof with the reference verifier before returning it.
  */
 export function provePoolTransaction(
   tree: NoteTree,
@@ -102,7 +103,6 @@ export function provePoolTransaction(
   const extra = poolExtra(binding);
   const proof = serializeProof(prove(s, w.trace, publics, { extra }));
   verify(verifierKey(s), deserializeProof(proof, proofShape(s.air, s.params, s.layout)), publics, extra);
-  tree.insertPair(w.statement.out[0], w.statement.out[1]);
   return {
     root: digestHex(w.statement.root),
     nullifiers: [digestHex(w.statement.nf[0]), digestHex(w.statement.nf[1])],

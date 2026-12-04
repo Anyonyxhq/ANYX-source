@@ -3,6 +3,7 @@ pragma solidity ^0.8.28;
 
 import {Test, console} from "forge-std/Test.sol";
 import {SpendVerifier} from "../../src/shield/SpendVerifier.sol";
+import {SpendVerifierDeploy} from "../../src/shield/SpendVerifierDeploy.sol";
 import {ShieldPool} from "../../src/shield/ShieldPool.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
@@ -34,7 +35,7 @@ contract ShieldPoolTest is Test {
     function setUp() public {
         json = vm.readFile("test/vectors/shield-pool.json");
         vm.chainId(vm.parseJsonUint(json, ".chainId"));
-        verifier = new SpendVerifier();
+        verifier = SpendVerifierDeploy.deploy();
         address at = vm.parseJsonAddress(json, ".pool");
         deployCodeTo("ShieldPool.sol:ShieldPool", abi.encode(verifier, guardian, 100 ether, 1000 ether), at);
         pool = ShieldPool(payable(at));

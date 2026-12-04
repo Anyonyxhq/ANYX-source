@@ -13,11 +13,13 @@
     "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
-    "@noble/hashes": "^2.4.0"
+    "@noble/hashes": "^2.4.0",
+    "@noble/post-quantum": "^0.7.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "viem": "^2.58.10"
   }
 }
