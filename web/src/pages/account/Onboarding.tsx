@@ -156,7 +156,7 @@ function CreateFlow({ onCancel }: { onCancel: () => void }) {
         </form>
       )}
 
-      {step === 3 && <PassphraseForm phrase={phrase} submitLabel="Encrypt and create account" />}
+      {step === 3 && <PassphraseForm phrase={phrase} generated submitLabel="Encrypt and create account" />}
     </div>
   );
 }
@@ -167,7 +167,7 @@ function ImportFlow({ onCancel }: { onCancel: () => void }) {
   const [err, setErr] = useState<string>();
   const normalized = text.trim().toLowerCase().split(/\s+/).join(" ");
 
-  if (ok) return <PassphraseForm phrase={ok} submitLabel="Encrypt and import" />;
+  if (ok) return <PassphraseForm phrase={ok} generated={false} submitLabel="Encrypt and import" />;
   return (
     <form
       className="flow-body"
@@ -212,7 +212,7 @@ function ImportFlow({ onCancel }: { onCancel: () => void }) {
   );
 }
 
-function PassphraseForm({ phrase, submitLabel }: { phrase: string; submitLabel: string }) {
+function PassphraseForm({ phrase, generated, submitLabel }: { phrase: string; generated: boolean; submitLabel: string }) {
   const { create } = useAccount();
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
@@ -230,7 +230,7 @@ function PassphraseForm({ phrase, submitLabel }: { phrase: string; submitLabel: 
         setBusy(true);
         setErr(undefined);
         try {
-          await create(phrase, p1);
+          await create(phrase, p1, generated);
         } catch (e) {
           setErr(errMsg(e));
           setBusy(false);

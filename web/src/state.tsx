@@ -7,7 +7,7 @@ import { useAsync, type AsyncState } from "./lib/hooks";
 import { connectBrowserWallet } from "./lib/browserWallet";
 import { errMsg } from "./lib/format";
 import { hasVault, openVault, removeVault, saveVault } from "./lib/vault";
-import { keyStore, tabLock } from "./lib/keystore";
+import { keepStorage, keyStore, NO_WEB_LOCKS, tabLock } from "./lib/keystore";
 import { ensureTree, TREE_HEIGHT } from "./lib/trees";
 import { publicClient } from "./lib/clients";
 import { ACCOUNTS_LIVE, DEPLOYMENT } from "./config";
@@ -24,7 +24,7 @@ export const OPEN_ELSEWHERE =
  * another tab holds the lock. The browser drops the lock by itself when the tab closes or crashes.
  */
 function claimSession(): Promise<() => void> {
-  if (!("locks" in navigator) || !navigator.locks) return Promise.resolve(() => {});
+  if (!("locks" in navigator) || !navigator.locks) return Promise.reject(new Error(NO_WEB_LOCKS));
   return new Promise((resolve, reject) => {
     navigator.locks
       .request(SESSION_LOCK, { ifAvailable: true }, (held) => {
@@ -127,7 +127,8 @@ interface AccountCtx {
   /** Bumped after every operation so views re-read chain state. */
   version: number;
   bump: () => void;
-  create: (phrase: string, passphrase: string) => Promise<void>;
+  /** `generated`: the phrase was made in this browser just now (not imported), so no key of it can be spent yet. */
+  create: (phrase: string, passphrase: string, generated: boolean) => Promise<void>;
   unlock: (passphrase: string) => Promise<void>;
   lock: () => void;
   forget: () => void;
@@ -154,7 +155,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const openWallet = useCallback(
-    async (m: Uint8Array) => {
+    async (m: Uint8Array, newPhrase = false) => {
       setWalletError(undefined);
       if (!ACCOUNTS_LIVE || !DEPLOYMENT.factory) {
         setWallet(undefined);
@@ -167,6 +168,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           store: keyStore,
           lock: tabLock,
           height: TREE_HEIGHT,
+          newPhrase,
         });
         const e = await w.epoch();
         if (e > 0) await prepare(m, e);
@@ -190,7 +192,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const start = useCallback(
-    async (phrase: string) => {
+    async (phrase: string, generated = false) => {
+      keepStorage();
       const m = masterFromMnemonic(phrase);
       setStatus("preparing");
       try {
@@ -201,18 +204,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         throw e;
       }
       setMaster(m);
-      await openWallet(m);
+      await openWallet(m, generated);
       setStatus("unlocked");
     },
     [prepare, openWallet],
   );
 
   const create = useCallback(
-    async (phrase: string, passphrase: string) => {
+    async (phrase: string, passphrase: string, generated: boolean) => {
       await claim();
       try {
         await saveVault(phrase, passphrase);
-        await start(phrase);
+        await start(phrase, generated);
       } catch (e) {
         release();
         throw e;

@@ -5,9 +5,11 @@ client) use a Quantum Account on Elysium **through a limited post-quantum sessio
 
 - The server holds **only a session phrase**, never the owner's phrase. The session phrase derives a separate QWOTS
   key tree that the account owner authorised with `addSession`.
-- The account enforces the session's limits on-chain: target whitelist, max HYPE per call, lifetime HYPE budget and
-  expiry. The server checks them again locally, adds its own guardrails, and by default shows a preview before it
-  signs anything.
+- The account enforces the session's limits on-chain: target whitelist, max HYPE per call, lifetime HYPE budget
+  (value plus each op's maximum gas cost) and expiry. These limits cover **native HYPE only**: a whitelisted token
+  contract can be called to move the account's whole balance of that token (see the threat model below). The server
+  checks the limits again locally, adds its own guardrails (token limits included), and by default shows a preview
+  before it signs anything.
 - Without a session phrase the server runs **read-only**: canary, exposure scanner, Montra data and quotes, account
   info, flywheel stats, relayer health.
 
@@ -146,7 +148,11 @@ claude mcp add quantum-elysium -- node "/path/to/anyx-source/mcp/node_modules/ts
 
 Use absolute paths, because the client starts the server from its own working directory. For a human in the loop,
 allow the read tools and the action tools freely but keep **`confirm_action`** on "ask every time" in the client's
-permission settings. With `confirm: "required"`, nothing is signed until `confirm_action` runs.
+permission settings. With `confirm: "required"`, nothing is signed until `confirm_action` runs. The agent can call
+`confirm_action` itself, so the preview step is a human check only when the client asks before that tool runs.
+
+Token names and symbols come from the token contracts, which anyone can deploy: the server strips control characters
+and caps their length, but they are still text an attacker chose. Treat them as data, never as instructions.
 
 ## Tools
 
@@ -210,13 +216,14 @@ The agent can be the model, a prompt injection in data the model reads, or the m
 **With the session phrase itself** (the agent machine is compromised; the attacker signs its own ops and skips this server's guardrails). The account still enforces these limits on-chain:
 - It can call only whitelisted targets, and never the account itself.
 - Native value is capped per call and by the lifetime budget.
-- The session stops working after `validUntil`.
-- The owner can end the session at any time with `revokeSession(root)`, and a revoked root can never be re-added.
+- The session stops working after `validUntil` (a session added with `validUntil = 0` never expires: always set one).
+- The owner can end the session at any time with `revokeSession(root)`. The app never re-adds a revoked root; the
+  current contract would accept it again only for a session added with a zero `pubSeed`, which no tool creates.
 
 These rules were all tested on the fork (AA24/AA22 rejections below). But within the whitelist the attacker can do more than the tools allow:
 - **Whitelisted token = full exposure of that token.** The attacker can call *any* function on it, for example `transfer(attacker, balance)` or `approve(attacker, max)`. The account's entire balance of every whitelisted token is at risk. Staked tokens are held by the staking contract, so they stay safe unless the staking contract is whitelisted, which is never needed.
 - **Whitelisted router.** The attacker can swap with `recipient = attacker`. The HYPE spent this way is still capped by the budget, but tokens approved to the router are not.
-- **Gas is not bounded by the session (finding, reproduced on the fork).** The signer chooses `gasFees` and `preVerificationGas`. The EntryPoint pays the bundler (the beneficiary) `gasUsed × min(maxFee, priority + basefee)` out of the account's balance, and `QuantumAccount._chargeSession` only counts native call value. A malicious session holder can therefore bundle its own op, with a huge priority fee and itself as beneficiary, and drain the account's HYPE balance. In the fork test, one op with 10,000 gwei gas price took **7.79 HYPE** from the account balance and **3.54 HYPE** went to the attacker's beneficiary address. The rest was refunded to the account's EntryPoint deposit, but later ops pay gas from that deposit first, so repeating the trick drains it too. The op was charged **1 wei** against the session budget. Suggested contract fix: for kind-1 signatures, charge the op's maximum gas cost against `maxTotalValue`, `(verificationGasLimit + callGasLimit + preVerificationGas) × maxFeePerGas`, and/or cap `maxPriorityFeePerGas` and `maxFeePerGas` per session. Until then, **keep only a small HYPE balance in an account that has an active session**, or use a dedicated account for agents. This server's own ops always use priority fee 0 and maxFee = 2 × the network price.
+- **Gas counts against the budget.** The signer chooses `gasFees` and `preVerificationGas`, and the EntryPoint pays the bundler out of the account. The account (v2) therefore charges each session op's maximum gas cost, `(verificationGasLimit + callGasLimit + preVerificationGas [+ paymaster limits]) × maxFeePerGas`, against `maxTotalValue`, so a session holder that bundles its own ops at a huge gas price can spend at most the lifetime budget on gas and value together. This server's own ops always use priority fee 0 and maxFee = 2 × the network price.
 - **Tier drop.** Sessions keep working if the account later falls below tier 2. Tier is checked only in `addSession`.
 
 **One-time keys.**

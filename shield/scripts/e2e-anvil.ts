@@ -207,7 +207,13 @@ try {
   await sync(alice);
   const cheap = await buildTransfer(alice, { pk: bob.keys.pk, encapsulation: bob.keys.encapsulation }, parseEther("0.01"), { relayer: relayerAccount.address, fee: 10n ** 9n });
   const refusedCheap = await submitToRelayer(RELAYER_URL, cheap).then(() => "", (e: Error) => e.message);
-  check("a fee below the gas is refused", /does not cover the gas/.test(refusedCheap), refusedCheap.slice(0, 90));
+  check("a fee far below the quote is refused before simulation", /below the quote/.test(refusedCheap), refusedCheap.slice(0, 90));
+  // a fee that clears the quick check (gas price × 10.5M) but not this transaction's gas limit at that price
+  const { gasPrice } = (await (await fetch(`${RELAYER_URL}/v1/shield/quote`)).json()) as { gasPrice: string };
+  const near = ((BigInt(gasPrice) * 10_600_000n + 10n ** 9n - 1n) / 10n ** 9n) * 10n ** 9n;
+  const short = await buildTransfer(alice, { pk: bob.keys.pk, encapsulation: bob.keys.encapsulation }, parseEther("0.01"), { relayer: relayerAccount.address, fee: near });
+  const refusedShort = await submitToRelayer(RELAYER_URL, short).then(() => "", (e: Error) => e.message);
+  check("a fee below the transaction's whole gas limit is refused", /does not cover the gas/.test(refusedShort), refusedShort.slice(0, 110));
   const other = await buildTransfer(alice, { pk: bob.keys.pk, encapsulation: bob.keys.encapsulation }, parseEther("0.01"), { relayer: deployer.account.address, fee: q.fee });
   const refusedOther = await submitToRelayer(RELAYER_URL, other).then(() => "", (e: Error) => e.message);
   check("a transaction naming another relayer is refused", /must name this relayer/.test(refusedOther));

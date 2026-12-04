@@ -33,7 +33,7 @@ import {
   type TokenMeta,
 } from "../lib/otc";
 import { AssetPicker } from "../components/AssetPicker";
-import { CORE_ASSETS, assetList, type Asset } from "../lib/assets";
+import { CORE_ASSETS, STOCK_ASSETS, assetList, findAsset, type Asset } from "../lib/assets";
 import { useData } from "../lib/data";
 import { Addr, ComingSoon, ErrorLine, Field, Loading, NotDeployed, Notice, Section } from "../components/ui";
 import { readAccount } from "./account/data";
@@ -276,12 +276,26 @@ function MakeOffer({ otc, mailbox }: { otc: Address; mailbox: Address }) {
 
 // ───────────────────────────── taker ─────────────────────────────
 
+/** Assets whose addresses were checked by hand (lib/assets.ts). Any other token's name and symbol can be copied. */
+const LISTED = [...CORE_ASSETS, ...STOCK_ASSETS];
+const isListed = (token: Address) => token === OTC_NATIVE || !!findAsset(LISTED, token);
+
 function Amount({ token, amount }: { token: Address; amount: bigint }) {
   const m = useAsync(() => tokenMeta(token), [token]);
+  const listed = isListed(token);
   return (
-    <span className="mono">
-      {m.data ? `${fmtUnits(amount, m.data.decimals, 6)} ${m.data.symbol}` : `${amount.toString()} units of ${short(token, 4)}`}
-    </span>
+    <>
+      <span className="mono">
+        {m.data ? `${fmtUnits(amount, m.data.decimals, 6)} ${m.data.symbol}` : `${amount.toString()} units of ${short(token, 4)}`}
+      </span>
+      {!listed && (
+        <>
+          {" "}
+          <span className="tag tag-muted" title="This token is not on the checked list. Its name and symbol can copy a real token.">Unlisted</span>{" "}
+          <span className="mono">{token}</span>
+        </>
+      )}
+    </>
   );
 }
 
@@ -313,6 +327,8 @@ function OfferItem({ o, otc }: { o: SealedOffer; otc: Address }) {
   const now = BigInt(Math.floor(Date.now() / 1000));
   const forOther = !!t && t.taker !== zeroAddress && getAddress(t.taker) !== data.address;
   const expired = !!t && now >= t.expiry;
+  const unlisted = !!t && (!isListed(t.sellToken) || !isListed(t.buyToken));
+  const [accepted, setAccepted] = useState(false);
   const fillable = !o.problem && o.order?.status === "Open" && !expired && !forOther && !!e && !!t;
   return (
     <li className="otc-item">
@@ -332,11 +348,17 @@ function OfferItem({ o, otc }: { o: SealedOffer; otc: Address }) {
       ) : (
         !!e && !!t && o.order?.status === "Open" && !expired && <p className="ok-line">Verified: the terms match the escrow on-chain (commitment, maker, amount, expiry).</p>
       )}
+      {fillable && unlisted && (
+        <label className="toggle">
+          <input type="checkbox" checked={accepted} onChange={(ev) => setAccepted(ev.target.checked)} />
+          An unlisted token is in this trade. I checked its full address above and it is the token I expect.
+        </label>
+      )}
       {fillable && (
         <button
           type="button"
           className="btn btn-primary"
-          disabled={busy}
+          disabled={busy || (unlisted && !accepted)}
           onClick={() => run(`Fill OTC order #${e!.orderId}`, encodeBatch(otcTakerCalls(otc, e!.orderId, t!, e!.salt)))}
         >
           {t!.buyToken === OTC_NATIVE ? "Sign and fill" : "Sign, approve and fill"}

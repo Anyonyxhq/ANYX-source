@@ -13,7 +13,8 @@ const SAFE = /^(scum|cumulat|circum|document|cucumber|analy|canal|sextant|essex|
 
 /** True when a token's symbol or name reads as crude. */
 export function isCrude(t: { symbol?: string; name?: string }): boolean {
-  return [t.symbol ?? "", t.name ?? ""].some((s) => {
+  // the fields come from the index file, built from another party's API: never assume they are strings
+  return [t.symbol, t.name].map((v) => (typeof v === "string" ? v : "")).some((s) => {
     const words = s.split(/[^a-z0-9]+/i).filter(Boolean);
     return words.some((w) => RE.test(w) && !SAFE.test(w));
   });

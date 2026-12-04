@@ -19,6 +19,8 @@ import {
   numberToHex,
   concatHex,
   getAddress,
+  encodeAbiParameters,
+  keccak256,
 } from "viem";
 import { quantumAccountAbi, quantumAccountFactoryAbi, quantumHubAbi, entryPointAbi } from "./abi.js";
 import { EXTERNAL, type Deployment } from "./addresses.js";
@@ -86,14 +88,43 @@ export interface WalletOptions {
    * reservation is read-modify-write, so without it two tabs could reserve the same one-time key.
    */
   lock?: <T>(fn: () => Promise<T>) => Promise<T>;
+  /**
+   * The phrase was generated just now, by this device, into this `store`: nothing can have signed with it, so the
+   * first key is key 0. Leave it unset for imported or restored phrases; those start past a safety gap.
+   */
+  newPhrase?: boolean;
 }
 
 /**
- * One-time keys skipped when the chain shows signatures this store never made (another device or browser holds the
- * phrase). That device may have signed keys whose operations never landed; jumping past them means this device
- * never signs one of those keys a second time.
+ * One-time keys skipped when this store cannot know which keys were already signed with: the chain shows signatures
+ * it never made (another device or browser holds the phrase), or it has no record of the tree at all (the words
+ * were imported, restored, or the browser's storage was cleared). Signed operations that never landed are invisible
+ * on chain; jumping past them means this device never signs one of those keys a second time.
  */
-export const FOREIGN_GAP = 16;
+export const FOREIGN_GAP = 32;
+
+/**
+ * The ERC-4337 v0.7 user operation hash, computed locally: keccak256(abi.encode(keccak256(packed fields), entryPoint,
+ * chainId)). Signing a hash returned by an RPC would let a dishonest RPC choose what a one-time key signs.
+ */
+export function computeUserOpHash(op: UserOp, chainId: number | bigint, entryPoint: Address = EXTERNAL.entryPoint): Hex {
+  const packed = keccak256(
+    encodeAbiParameters(
+      [
+        { type: "address" },
+        { type: "uint256" },
+        { type: "bytes32" },
+        { type: "bytes32" },
+        { type: "bytes32" },
+        { type: "uint256" },
+        { type: "bytes32" },
+        { type: "bytes32" },
+      ],
+      [op.sender, op.nonce, keccak256(op.initCode), keccak256(op.callData), op.accountGasLimits, op.preVerificationGas, op.gasFees, keccak256(op.paymasterAndData)],
+    ),
+  );
+  return keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "address" }, { type: "uint256" }], [packed, entryPoint, BigInt(chainId)]));
+}
 
 /** Serializes async sections inside one process: the default when no cross-process lock is given. */
 export function localLock(): <T>(fn: () => Promise<T>) => Promise<T> {
@@ -200,6 +231,8 @@ export class QuantumWallet {
     })) as Address;
     const w = new QuantumWallet(master, opts, genesis, getAddress(address));
     w.trees.set(0, genesis);
+    // "-1" is a record of "no key signed yet", which only this device can vouch for
+    if (opts.newPhrase && !(await w.hasLocalRecord(genesis))) await store.set(w.leafKey(genesis), "-1");
     return w;
   }
 
@@ -308,6 +341,12 @@ export class QuantumWallet {
     return `qwots:leaf:${this.address}:${toHex(rootOf(t))}`;
   }
 
+  /** Whether this store has ever reserved a key of `t` (a missing record means it cannot know what was signed). */
+  private async hasLocalRecord(t: TreeKeys): Promise<boolean> {
+    const [now, legacy] = await Promise.all([this.store.get(this.leafKey(t)), this.store.get(this.legacyLeafKey(t))]);
+    return now != null || legacy != null;
+  }
+
   private async localHighest(t: TreeKeys): Promise<number> {
     const [now, legacy] = await Promise.all([this.store.get(this.leafKey(t)), this.store.get(this.legacyLeafKey(t))]);
     return Math.max(Number(now ?? -1), Number(legacy ?? -1));
@@ -319,12 +358,16 @@ export class QuantumWallet {
    */
   async reserveLeaf(t: TreeKeys): Promise<number> {
     const run = async () => {
-      const local = await this.localHighest(t);
+      // The chain is read first, so the local read-modify-write below has no network wait inside it.
       const chain = await this.highestUsedOnChain(t);
+      const known = await this.hasLocalRecord(t);
+      const local = await this.localHighest(t);
       const size = 1 << t.height;
       let next = Math.max(local, chain) + 1;
-      // The chain is ahead of this store: someone else signs with this phrase. Skip the keys they may hold unlanded.
-      if (chain > local && chain + 1 + FOREIGN_GAP < size) next = chain + 1 + FOREIGN_GAP;
+      // This store did not make every signature of this tree (another device signs with it, or this store has no
+      // record of it: imported, restored or cleared). Skip the keys that may be signed but unlanded. Near the end of
+      // the tree the jump stops at its last key, the one furthest from them, so the wallet can still sign a rotation.
+      if (!known || chain > local) next = Math.max(next, Math.min(next + FOREIGN_GAP, size - 1));
       if (next >= size) throw new Error("Key tree exhausted: rotate to the next epoch");
       await this.store.set(this.leafKey(t), String(next));
       return next;
@@ -431,13 +474,22 @@ export class QuantumWallet {
     return fundsFor(op, bal, dep, fee);
   }
 
+  /**
+   * The hash a one-time key signs, computed locally from the operation and the client's configured chain (never the
+   * RPC's word for it). The EntryPoint's own answer is checked against it, so a mismatch stops before a key is spent.
+   */
   async userOpHash(op: UserOp): Promise<Hex> {
-    return (await this.opts.client.readContract({
+    const chainId = this.opts.client.chain?.id;
+    if (!chainId) throw new Error("the client must be configured with its chain");
+    const local = computeUserOpHash(op, chainId);
+    const remote = (await this.opts.client.readContract({
       address: EXTERNAL.entryPoint,
       abi: entryPointAbi,
       functionName: "getUserOpHash",
       args: [op],
     })) as Hex;
+    if (remote.toLowerCase() !== local.toLowerCase()) throw new Error("The network returned a different operation hash than this operation has: not signing");
+    return local;
   }
 
   /** Signs with the master tree. Reserves (and burns locally) one leaf. */

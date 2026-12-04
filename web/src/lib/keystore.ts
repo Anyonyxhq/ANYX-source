@@ -28,9 +28,21 @@ export const keyStore = new LocalKeyStore();
 
 /**
  * Runs `fn` while holding a lock shared by every tab of this site (Web Locks API), so two tabs can never reserve the
- * same one-time key. Browsers without Web Locks fall back to running directly (one tab is still safe).
+ * same one-time key. Without Web Locks nothing stops two tabs, so this refuses rather than risk a key signed twice.
  */
 export function tabLock<T>(fn: () => Promise<T>): Promise<T> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
-  return locks ? locks.request("anyonyx-one-time-keys", { mode: "exclusive" }, fn) : fn();
+  if (!locks) return Promise.reject(new Error(NO_WEB_LOCKS));
+  return locks.request("anyonyx-one-time-keys", { mode: "exclusive" }, fn);
+}
+
+export const NO_WEB_LOCKS =
+  "This browser cannot lock across tabs (Web Locks), so it could sign one one-time key twice. Use a current version of Chrome, Edge, Firefox or Safari.";
+
+/**
+ * Asks the browser not to clear this site's storage under pressure: it holds the one-time key counters. Best effort;
+ * if storage is cleared anyway, the next signature skips ahead past any key that may have been used.
+ */
+export function keepStorage(): void {
+  navigator.storage?.persist?.().catch(() => undefined);
 }

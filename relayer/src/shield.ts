@@ -44,6 +44,8 @@ const MAX_MEMO = 2048;
 const MAX_PENDING = 16;
 const QUOTE_TTL_MS = 5_000;
 const RECEIPT_TIMEOUT_MS = 120_000;
+/** How long a sent transaction may hold the shield queue while it is not mined. */
+const HOLD_MS = 10 * 60_000;
 const REMEMBER_MS = 30 * 60_000;
 
 export class StaleRootError extends Error {
@@ -119,14 +121,16 @@ export function makeShieldRelay(opts: {
   const me = wallet.account.address;
   const readRoot = async () => ((await client.readContract({ address: pool, abi: shieldPoolAbi, functionName: "root" })) as Hex).toLowerCase();
 
-  // shield ordering queue, bounded
+  // Shield ordering queue, bounded. A sent transaction holds the queue until it is mined (or the wait gives up),
+  // even after its caller got a "pending" answer: the next job would be proven on the root it is about to replace.
   let tail: Promise<unknown> = Promise.resolve();
   let pending = 0;
+  let hold: Promise<unknown> = Promise.resolve();
   function inOrder<T>(job: () => Promise<T>): Promise<T> {
     if (pending >= MAX_PENDING) throw new BusyError();
     pending++;
     const run = tail.then(job, job).finally(() => pending--);
-    tail = run.catch(() => undefined);
+    tail = run.catch(() => undefined).then(() => hold);
     return run;
   }
 
@@ -170,7 +174,10 @@ export function makeShieldRelay(opts: {
       const j = await known.job;
       return { txHash: j.txHash, gasUsed: j.gasUsed, pending: j.pending };
     }
-    // cheap and expensive checks before queueing: junk is refused without holding anyone up
+    // cheap and expensive checks before queueing: junk is refused without holding anyone up, and a fee that cannot
+    // cover a transaction of this size is refused before the 8M-gas simulation
+    const q = await quote();
+    if (args.fee < BigInt(q.gasPrice) * QUOTE_GAS) throw new Error(`fee ${args.fee} is below the quote: ask for a new one`);
     if ((await readRoot()) !== args.root) throw new StaleRootError();
     await simulate(args, proof);
 
@@ -179,19 +186,27 @@ export function makeShieldRelay(opts: {
       if ((await readRoot()) !== args.root) throw new StaleRootError();
       const gas = await simulate(args, proof);
       const gasPrice = await client.getGasPrice();
-      if (args.fee < gas * gasPrice) throw new Error(`fee ${args.fee} does not cover the gas (${gas} at ${gasPrice} wei): ask for a new quote`);
+      // the most this transaction can cost: its whole gas limit at the price it is sent with (pinned below)
+      const limit = (gas * 12n) / 10n;
+      if (args.fee < limit * gasPrice) throw new Error(`fee ${args.fee} does not cover the gas (up to ${limit} at ${gasPrice} wei): ask for a new quote`);
       const txHash = await sendQueue(() =>
-        wallet.writeContract({ address: pool, abi: shieldPoolAbi, functionName: "transact", args: [args, proof], gas: (gas * 12n) / 10n }),
+        wallet.writeContract({
+          address: pool,
+          abi: shieldPoolAbi,
+          functionName: "transact",
+          args: [args, proof],
+          gas: limit,
+          maxFeePerGas: gasPrice,
+          maxPriorityFeePerGas: 0n,
+        }),
       );
-      try {
-        const r = await client.waitForTransactionReceipt({ hash: txHash, timeout: RECEIPT_TIMEOUT_MS });
-        if (r.status !== "success") throw new Error(`transaction ${txHash} reverted`);
-        return { txHash, gasUsed: r.gasUsed.toString(), pending: false };
-      } catch (e) {
-        if (e instanceof Error && /reverted/.test(e.message)) throw e;
-        // not confirmed in time: report the hash, keep the job so the same transaction is never sent again
-        return { txHash, pending: true };
-      }
+      const mined = client.waitForTransactionReceipt({ hash: txHash, timeout: HOLD_MS, pollingInterval: 1_000 });
+      hold = mined.catch(() => undefined);
+      const answer = await Promise.race([mined, new Promise<undefined>((r) => setTimeout(() => r(undefined), RECEIPT_TIMEOUT_MS))]).catch(() => undefined);
+      // not confirmed in time: report the hash, keep the job so the same transaction is never sent again
+      if (!answer) return { txHash, pending: true };
+      if (answer.status !== "success") throw new Error(`transaction ${txHash} reverted`);
+      return { txHash, gasUsed: answer.gasUsed.toString(), pending: false };
     });
     seen.set(key, { job, at: Date.now() });
     try {

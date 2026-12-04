@@ -22,7 +22,17 @@ export async function planBuyback(client: PublicClient, collector: Address, from
   return 0n;
 }
 
-export async function runKeeper(client: PublicClient, wallet: WalletClient, collector: Address, poolId: Hex) {
+/**
+ * `claim`: whether to claim the Montra fees this run (it pays gas whatever is claimable, so callers space it out).
+ * `minDistribute`: distribute only from this amount up, so a 1-wei donation cannot make every run send a transaction.
+ */
+export async function runKeeper(
+  client: PublicClient,
+  wallet: WalletClient,
+  collector: Address,
+  poolId: Hex,
+  o: { claim?: boolean; minDistribute?: bigint } = {},
+) {
   const account = wallet.account!;
   const log: string[] = [];
   const send = async (fn: "claimMontraFees" | "distribute" | "buyback", args: readonly unknown[]) => {
@@ -37,13 +47,15 @@ export async function runKeeper(client: PublicClient, wallet: WalletClient, coll
     await client.waitForTransactionReceipt({ hash });
     log.push(`${fn}: ${hash}`);
   };
-  try {
-    await send("claimMontraFees", [EXTERNAL.montra.hook, poolId]);
-  } catch (e) {
-    log.push(`claim skipped: ${(e as Error).message.split("\n")[0]}`);
+  if (o.claim ?? true) {
+    try {
+      await send("claimMontraFees", [EXTERNAL.montra.hook, poolId]);
+    } catch (e) {
+      log.push(`claim skipped: ${(e as Error).message.split("\n")[0]}`);
+    }
   }
   const distributable = (await client.readContract({ address: collector, abi: feeCollectorAbi, functionName: "distributable" })) as bigint;
-  if (distributable > 0n) await send("distribute", []);
+  if (distributable > 0n && distributable >= (o.minDistribute ?? 1n)) await send("distribute", []);
   const chunk = await planBuyback(client, collector, account.address);
   if (chunk > 0n) await send("buyback", [chunk]);
   return log;

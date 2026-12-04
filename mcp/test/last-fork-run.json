@@ -1,37 +1,37 @@
 {
   "rpc": "http://127.0.0.1:8553",
-  "account": "0xAF937c00278c6A37938129bc79B0F96D47beDf03",
-  "token": "0x178aF726dABb41EC50C7A46C787F648De986D9D3",
+  "account": "0x932fBCa57D6b64DA2190a079fe08D20A7cD2bbb9",
+  "token": "0x1F7e4B7C9E11d22a46E1bcA43983699cDcC2478C",
   "results": [
     {
       "name": "owner: deploy account + buy 5 HYPE of token",
       "pass": true,
-      "tx": "0xb4b6bf9c20f94778688a126061ee994e2a0c0c6ba887cb50f1dcf80f8da7d93e",
-      "gasCostHype": "0.000002720257064168"
+      "tx": "0x4db55dd6cf74cc0cc5d6ca1df56f6ca8e1fe33013015531096b0631cf58d7d70",
+      "gasCostHype": "0.000006365320494885"
     },
     {
-      "name": "owner: stake 99456259.247376167174412104 tokens",
+      "name": "owner: stake 103876124.82230669855077515 tokens",
       "pass": true,
-      "tx": "0xb2e0770e7ae848e70db670510150bd63973d5e64b98b443bc00d16c9e7c4eca8",
-      "gasCostHype": "0.00000142697824068"
+      "tx": "0xb388033c56ee73c19740fc2266ad421a7606edc4662a07529ca054818e156974",
+      "gasCostHype": "0.0000032374547009"
     },
     {
       "name": "account reaches tier >= 2",
       "pass": true,
       "tier": 3,
-      "staked": "99456259.247376167174412104"
+      "staked": "103876124.82230669855077515"
     },
     {
       "name": "setup-session: addSession A via owner PQ op",
       "pass": true,
-      "tx": "0xee805d40500d26bd1fc6906d40e04ab0c65bd65a8ae2ca6fe753dadede8144f4",
-      "sessionRoot": "0xf75832423238393fad21c9d60fea1f75cbbc1fa4aea7ac49c93550f75e8cedc1",
+      "tx": "0xb41b7a3fa0522e0f1c728bedf0820478ab7017b04fe042348913774c21e1a441",
+      "sessionRoot": "0x60c39d9a29b78ef98d384119468c9bd6f37a3a46f9e11015a3d272857e67b45e",
       "targets": [
         "0x000000000000000000000000000000000000bEEF",
-        "0x178aF726dABb41EC50C7A46C787F648De986D9D3",
+        "0x1F7e4B7C9E11d22a46E1bcA43983699cDcC2478C",
         "0xc6E9a8E1a99023B67067B8A3605403b8d7B3A157"
       ],
-      "validUntil": "2026-12-10T16:41:26.000Z"
+      "validUntil": "2026-12-11T16:49:08.000Z"
     },
     {
       "name": "setup-session never prints the owner or session phrase",
@@ -40,8 +40,8 @@
     {
       "name": "setup-session: addSession B (router only, 300 s)",
       "pass": true,
-      "tx": "0xb3d15387cd608ef5e736cb4bbdca0c3ebe9ccaa66886290e41766649c7f24204",
-      "validUntil": "2026-12-03T16:46:30.000Z"
+      "tx": "0x51ac3032ca130ae866806fbe633d58a874b01377e665ea76020fca12e990798f",
+      "validUntil": "2026-12-04T16:54:12.000Z"
     },
     {
       "name": "tools listed",
@@ -67,7 +67,7 @@
       "name": "canary_status",
       "pass": true,
       "qDay": false,
-      "bountyHype": "0.3",
+      "bountyHype": "1.5",
       "floorHype": "0"
     },
     {
@@ -80,28 +80,28 @@
       "pass": true,
       "tier": 3,
       "sessions": 2,
-      "masterKeysLeft": "1020 of 1024 (assumes the default tree height 10; rotate before it runs out)"
+      "masterKeysLeft": "988 of 1024 (assumes the default tree height 10; rotate before it runs out)"
     },
     {
       "name": "flywheel_stats",
       "pass": true,
       "totalMontraClaimedHype": "0",
       "staking": {
-        "totalStakedTokens": "99456259.247376167174412104",
+        "totalStakedTokens": "103876124.82230669855077515",
         "totalRewardsHype": "0"
       }
     },
     {
       "name": "token_info (fork token, not in Montra API)",
       "pass": true,
-      "symbol": "RHRSL",
-      "onchainSpot": "17863442.7101326111046186 RHRSL per HYPE (quoted on 0.01 HYPE, after fees)",
+      "symbol": "QAT",
+      "onchainSpot": "18613308.1462007497266843 QAT per HYPE (quoted on 0.01 HYPE, after fees)",
       "listed": false
     },
     {
       "name": "token_quote buy",
       "pass": true,
-      "amountOut": "4444157.271504998888176704 RHRSL"
+      "amountOut": "4630245.179399702466961551 QAT"
     },
     {
       "name": "token_holders (a live Montra token, API read)",
@@ -139,12 +139,12 @@
     {
       "name": "send_hype confirmed: 0.1 HYPE arrives",
       "pass": true,
-      "tx": "0x65e37c0dd7fb91d4f52f3a8a0fa8eff4adb99fcb155ca41a0f0bbb3e2cca5048",
-      "userOpHash": "0xfa4617362ac3f92862edb65bebafd0c32e82dee6dee4754766f8b81ab9224f3a",
+      "tx": "0x14a8c2bb373d109ef4f29565e44d899ddcc801ac0c592b85ca329991e0b1d04b",
+      "userOpHash": "0x2223fe787b880a0f0af062653ac1857970be5a06871879ff782bb22bd84cfc42",
       "success": true,
-      "gasCostHype": "0.000000750544189024",
+      "gasCostHype": "0.000001691412105192",
       "leaf": 0,
-      "sessionRemainingHype": "1.898545413765152836"
+      "sessionRemainingHype": "1.898541678274071348"
     },
     {
       "name": "a confirmationId is single-use",
@@ -154,27 +154,27 @@
     {
       "name": "buy_token dryRun returns only a preview",
       "pass": true,
-      "expectedOut": "4444157.271504998888176704",
-      "minOut": "4399715.698789948899294936"
+      "expectedOut": "4630245.179399702466961551",
+      "minOut": "4583942.727605705442291935"
     },
     {
       "name": "buy_token 0.25 HYPE",
       "pass": true,
-      "tx": "0x51a08d41dc3a27b97d3f1dbf390feff5935938f4a3e44c590fcc90d03b5a1310",
-      "userOpHash": "0xca82918ce28999e895eefeef11079c41ec77e2edef3e46eda5aa91262e2a6e08",
-      "received": "4444157.271504998888176704",
-      "minOut": "4355274.126074898910413169",
-      "gasCostHype": "0.000000846824752281",
+      "tx": "0x0e4aae3b24465bc5f235dcccede560e779f6b47e144f4d3462bc0255101963fc",
+      "userOpHash": "0xe03c8a68b135339d8ae2e85ee2ee88bcbcd3d7d68d11609380b2a94a2e7b732d",
+      "received": "4630245.179399702466961551",
+      "minOut": "4537640.275811708417622319",
+      "gasCostHype": "0.000001881132211116",
       "leaf": 1
     },
     {
       "name": "sell_token (approve + swap batch)",
       "pass": true,
-      "tx": "0xcd1ecfd54373b8a12a856c36d1289e1b094868370583537b9cdefd3e01cac997",
-      "userOpHash": "0x046eaa705cbb454af5e73dbb2e52ca04fc0a3d417b01042a2df99b7e70a7144b",
-      "sold": "2222078.635752499444088352",
-      "expectedOutHype": "0.120354638177127536",
-      "netHypeChange": "0.120354638177127536",
+      "tx": "0x17c0aa7060cf600b6456fd598024774e5bc107dfeeae9dc14809de5fc204b849",
+      "userOpHash": "0x8b086ee19b04541ce12e25f41c8b122a6e2375cc3d4a9d30922cf03d12bcb4fd",
+      "sold": "2315122.589699851233480775",
+      "expectedOutHype": "0.120360950710751857",
+      "netHypeChange": "0.120360950710751857",
       "leftoverAllowance": "0",
       "leaf": 2
     },
@@ -208,7 +208,7 @@
       "pass": true,
       "persistedLeaf": 2,
       "newLeaf": 3,
-      "tx": "0x88f2f244a59e86a8d17f22fd03ba102028f7d00ef5c56fe0510f7d43e8a60b43"
+      "tx": "0xb432ed144153ad96577cb4a75f7b27852a3c97ffe41ef9e79325cbfc0420ee48"
     },
     {
       "name": "on-chain refusal: 0.6 HYPE > maxValuePerCall 0.5",
@@ -217,7 +217,7 @@
       "leafBurnedLocally": 4
     },
     {
-      "name": "on-chain refusal: batch 5 x 0.45 HYPE > remaining budget 1.593474380632631172",
+      "name": "on-chain refusal: batch 5 x 0.45 HYPE > remaining budget 1.593457988542715248",
       "pass": true,
       "entryPoint": "FailedOp(0, AA24 signature error)",
       "leafBurnedLocally": 5
@@ -237,23 +237,23 @@
     {
       "name": "session B: sell refused locally (token not whitelisted; sell needs token AND router)",
       "pass": true,
-      "error": "refused by guardrail: 0x178aF726dABb41EC50C7A46C787F648De986D9D3 is not a whitelisted target of this session (the owner must include it in addSession targets)"
+      "error": "refused by guardrail: 0x1F7e4B7C9E11d22a46E1bcA43983699cDcC2478C is not a whitelisted target of this session (the owner must include it in addSession targets)"
     },
     {
       "name": "session B: buy preview OK before expiry (router only is enough)",
       "pass": true,
-      "secondsLeft": 289
+      "secondsLeft": 287
     },
     {
       "name": "session B expired: refused locally",
       "pass": true,
-      "error": "refused by guardrail: the session expired at 2026-12-03T16:46:30.000Z"
+      "error": "refused by guardrail: the session expired at 2026-12-04T16:54:12.000Z"
     },
     {
       "name": "session_status shows expiry",
       "pass": true,
-      "validUntil": "2026-12-03T16:46:30.000Z",
-      "chainTime": 1796316504
+      "validUntil": "2026-12-04T16:54:12.000Z",
+      "chainTime": 1796403367
     },
     {
       "name": "session B expired: refused on-chain",

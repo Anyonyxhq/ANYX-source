@@ -22,6 +22,7 @@ RewriteRule ^ index.html [L]
   Header always set X-Frame-Options "DENY"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
   # Workers + WASM-free crypto; RPC/relayer/Montra API are the only network peers.
   Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://rpc.elysium.kinetiq.xyz https://rpc.hyperliquid.xyz https://ethereum-rpc.publicnode.com https://arb1.arbitrum.io https://mainnet.base.org https://api.montramarkets.xyz https://relayer.anyonyx.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   # Hashed build assets are immutable; index.html must always revalidate.

@@ -128,9 +128,17 @@ TypeScript agree on every public input and on `extra`. It found these, all fixed
 Found while wiring the relayer, and fixed: the production relayer's send queue stalled for good after one failed
 send (a rejected promise chain). Its queue now runs each job after the previous one settles either way.
 
+A second review of the relayer (2026-12-05) found it could still lose gas on shield transactions, now fixed:
+- **The fee was checked against the estimate, not against what the send could cost.** Now the fee must cover the
+  whole gas limit at the price the transaction is sent with, and that price is pinned.
+- **A transaction still unconfirmed after the 120 s wait released the queue.** The next job then passed its root
+  check against a root about to change, and reverted. A sent transaction now holds the shield queue until it is
+  mined (up to 10 min).
+- **Junk proofs cost a full simulation.** A fee below the quote is refused before the 8M-gas simulation.
+
 Tests now: Foundry shield 34/34; TypeScript shield 32/32; end to end on a local chain through the real relayer
-server 26/26, including the reverting-recipient attack, two wallets racing on one root, and the wallet refusing an
-over-limit fee.
+server 27/27, including the reverting-recipient attack, two wallets racing on one root, both fee refusals, and the
+wallet refusing an over-limit fee.
 
 Still to do in Phase 1: the UI with in-worker proving, then an external audit before any deployment.
 

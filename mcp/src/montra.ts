@@ -29,11 +29,28 @@ export function poolIdOf(token: Address): Hex {
   );
 }
 
+/**
+ * Text that anyone can choose (token names and symbols, API fields) reaches the model through tool results. Control
+ * and bidirectional-override characters are removed and the length is capped, so it cannot hide or reorder what the
+ * model reads. It is still attacker-chosen text: the tools label it as data.
+ */
+export function untrusted(s: string, max = 64): string {
+  return s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").slice(0, max);
+}
+
+/** `untrusted` on every string inside an API answer. */
+function scrub(v: unknown): unknown {
+  if (typeof v === "string") return untrusted(v, 256);
+  if (Array.isArray(v)) return v.slice(0, 500).map(scrub);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).slice(0, 100).map(([k, x]) => [untrusted(k), scrub(x)]));
+  return v;
+}
+
 async function api(path: string): Promise<any | null> {
-  const r = await fetch(`${API}${path}`, { headers: { accept: "application/json" } });
+  const r = await fetch(`${API}${path}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`Montra API ${r.status} for ${path}`);
-  return r.json();
+  return scrub(await r.json());
 }
 
 export async function apiToken(token: Address): Promise<any | null> {
@@ -60,7 +77,7 @@ export async function erc20Meta(client: PublicClient, token: Address) {
     client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }),
     client.readContract({ address: token, abi: erc20Abi, functionName: "totalSupply" }),
   ]);
-  return { name, symbol, decimals, totalSupply };
+  return { name: untrusted(name), symbol: untrusted(symbol, 32), decimals, totalSupply };
 }
 
 /**

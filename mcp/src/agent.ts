@@ -156,7 +156,7 @@ export class Agent {
       accountBalanceHype: formatEther(bal),
       accountTier: Number(tier),
       submit: this.cfg.submit,
-      note: "Gas is paid from the account's HYPE and is NOT counted against the session's HYPE budget.",
+      note: "Gas is paid from the account's HYPE. The session's lifetime budget counts each op's maximum gas cost as well as its value; the per-call cap counts value only.",
     };
   }
 
@@ -268,6 +268,10 @@ export class Agent {
 
     const draft = await buildSessionOp(this.client, s.account, callData, sim.gas);
     const gasMax = maxGasCost(draft);
+    // the account charges the op's maximum gas cost to the lifetime budget too: refuse here, before a key is spent
+    if (value + gasMax > remaining) {
+      throw new GuardrailError(`value ${formatEther(value)} + max gas ${formatEther(gasMax)} HYPE exceeds the remaining session budget ${formatEther(remaining)} HYPE`);
+    }
     const [bal, deposit] = await Promise.all([
       this.client.getBalance({ address: s.account }),
       this.client.readContract({ address: EXTERNAL.entryPoint, abi: entryPointAbi, functionName: "balanceOf", args: [s.account] }) as Promise<bigint>,
@@ -285,7 +289,7 @@ export class Agent {
         validUntil: ses.validUntil,
         secondsLeft: ses.validUntil ? ses.validUntil - now : null,
       },
-      gas: { estimatedCallGas: sim.gas.toString(), maxCostHype: formatEther(gasMax), paidBy: "account balance (not counted in the session budget)" },
+      gas: { estimatedCallGas: sim.gas.toString(), maxCostHype: formatEther(gasMax), paidBy: "account balance; counted in the session's lifetime budget" },
       simulation: "ok",
     });
     return { action, callData, callGas: sim.gas, preview };

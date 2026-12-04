@@ -7,6 +7,11 @@
  *   - a FeeSplitter clone (2–4 slots; `recipients()` and `shares()` of 10,000),
  *   - the token itself (fees streamed to its holders; `HOLDERS = address(1)` in a slot also names the token).
  * A recipient (or every splitter slot) that is our FeeCollector or a Quantum Account makes the pool Q-Secured.
+ *
+ * A splitter counts only if its code is exactly an EIP-1167 clone of Montra's FeeSplitter implementation. Any
+ * contract can answer recipients() and shares(), so a creator's own contract could claim our FeeCollector as a
+ * recipient, earn the badge and send the fees elsewhere; a genuine clone pays the recipients it reports. Unknown
+ * contracts are never called either, so none can burn the gas of a whole multicall chunk.
  * Everything is read with Multicall3: about four RPC calls for a few hundred pools.
  */
 import { getAddress, parseAbi, type Address, type Hex } from "viem";
@@ -19,6 +24,13 @@ import { DATA_VERSION } from "./types.js";
 const hookAbi = parseAbi(["function poolConfig(bytes32 poolId) view returns (bytes32[23])"]);
 const splitterAbi = parseAbi(["function recipients() view returns (address[])", "function shares() view returns (uint16[])"]);
 const HOLDERS_SLOT = "0x0000000000000000000000000000000000000001";
+/**
+ * Montra's FeeSplitter implementation: on 2026-12-05 every FeeSplitter clone among the top 300 pools (17 of them)
+ * pointed at it, and its code has recipients() and shares(). Override with MONTRA_SPLITTER_IMPL if Montra moves.
+ */
+export const MONTRA_SPLITTER_IMPL = getAddress(process.env.MONTRA_SPLITTER_IMPL || "0x02590b55416e03fe7a3413b4e8a6bbd7e9326a6b");
+const cloneOf = (code: string | undefined): string | undefined =>
+  /^0x363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3$/i.exec(code ?? "")?.[1]?.toLowerCase();
 
 export async function buildBadges(o: {
   rpc: Rpc;
@@ -39,18 +51,22 @@ export async function buildBadges(o: {
     return w ? ("0x" + w.slice(26)).toLowerCase() : undefined;
   };
 
-  // 2. Which recipients are splitters: recipients() and shares() both decode.
+  // 2. Which recipients are splitters: genuine clones (checked by code) whose slots decode and add up to 100%.
   const recips = tokens.map((_, i) => recipientOf(i));
   const candidates = [...new Set(recips.filter((r): r is string => !!r && r !== fc))];
+  const codes = await rpc.batch(candidates.map((a) => ({ method: "eth_getCode", params: [a, "latest"] })));
+  const impl = MONTRA_SPLITTER_IMPL.toLowerCase().slice(2);
+  const clones = candidates.filter((_, i) => cloneOf(codes[i]) === impl);
   const [lists, shares] = await Promise.all([
-    rpc.readMany<readonly Address[]>((i) => candidates[i] as Address, splitterAbi, "recipients", candidates.map(() => [])),
-    rpc.readMany<readonly number[]>((i) => candidates[i] as Address, splitterAbi, "shares", candidates.map(() => [])),
+    rpc.readMany<readonly Address[]>((i) => clones[i] as Address, splitterAbi, "recipients", clones.map(() => [])),
+    rpc.readMany<readonly number[]>((i) => clones[i] as Address, splitterAbi, "shares", clones.map(() => [])),
   ]);
   const splitter = new Map<string, { recipients: string[]; shares: number[] }>();
-  candidates.forEach((a, i) => {
+  clones.forEach((a, i) => {
     const r = lists[i],
       s = shares[i];
-    if (r && s && r.length >= 2 && r.length === s.length) splitter.set(a, { recipients: r.map((x) => x.toLowerCase()), shares: s.map(Number) });
+    const whole = !!s && s.reduce((t, x) => t + Number(x), 0) === 10_000;
+    if (r && s && r.length >= 2 && r.length === s.length && whole) splitter.set(a, { recipients: r.map((x) => x.toLowerCase()), shares: s.map(Number) });
   });
 
   // 3. Quantum Account flags for every top-level recipient and splitter slot.
@@ -97,7 +113,7 @@ export async function buildBadges(o: {
     version: DATA_VERSION,
     generatedAt: new Date().toISOString(),
     method:
-      "LaunchHook.poolConfig(poolId).recipient read on-chain; FeeSplitter slots via recipients()/shares(); Quantum Accounts via hub.isQuantumAccount.",
+      "LaunchHook.poolConfig(poolId).recipient read on-chain; FeeSplitter slots via recipients()/shares() of EIP-1167 clones of Montra's FeeSplitter only; Quantum Accounts via hub.isQuantumAccount.",
     hook: getAddress(o.hook),
     feeCollector: o.feeCollector ? getAddress(o.feeCollector) : "",
     checked: rows.length,

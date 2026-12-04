@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import type { Hex } from "viem";
-import type { Funds, QuantumWallet } from "@sdk/account.js";
-import { DEPLOYMENT, RELAYER_URL } from "../../config";
+import { computeUserOpHash, type Funds, type QuantumWallet } from "@sdk/account.js";
+import { DEPLOYMENT, RELAYER_URL, chain } from "../../config";
 import { quantumHubAbi } from "@sdk/abi.js";
 import { publicClient } from "../../lib/clients";
 import { useAccount, useApp } from "../../state";
@@ -127,7 +127,7 @@ export function OpProvider({ data, onDone, children, wallet: override }: { data:
         bump();
         const txHash = await sendSignedOp(signed, path);
         setState({ ...base, phase: "waiting", leaf, txHash });
-        const outcome = await waitForUserOp(txHash, wallet.address);
+        const outcome = await waitForUserOp(txHash, wallet.address, computeUserOpHash(signed, chain.id));
         setState({
           ...base,
           phase: outcome.success ? "done" : "failed",

@@ -67,11 +67,15 @@ export interface OpOutcome {
   found: boolean;
 }
 
-/** Waits for the bundle transaction and reads the UserOperationEvent for `sender` (success or failure). */
-export async function waitForUserOp(txHash: Hex, sender: Address): Promise<OpOutcome> {
+/**
+ * Waits for the bundle transaction and reads the UserOperationEvent of this exact operation (success or failure):
+ * matched by its locally computed hash, so another operation of the same account in the bundle is never mistaken
+ * for it.
+ */
+export async function waitForUserOp(txHash: Hex, sender: Address, userOpHash: Hex): Promise<OpOutcome> {
   const rc = await publicClient.waitForTransactionReceipt({ hash: txHash, timeout: 180_000 });
   const evs = parseEventLogs({ abi: entryPointAbi, logs: rc.logs, eventName: "UserOperationEvent" }).filter(
-    (l) => l.args.sender.toLowerCase() === sender.toLowerCase(),
+    (l) => l.args.sender.toLowerCase() === sender.toLowerCase() && l.args.userOpHash.toLowerCase() === userOpHash.toLowerCase(),
   );
   const ev = evs[evs.length - 1];
   if (!ev) return { txHash, success: false, blockNumber: rc.blockNumber, found: false };

@@ -65,6 +65,11 @@ export async function openVault(passphrase: string): Promise<string> {
   const raw = localStorage.getItem(VAULT_KEY);
   if (!raw) throw new Error("No account is saved in this browser.");
   const blob = JSON.parse(raw) as VaultBlob;
+  // Every vault this app wrote uses PBKDF2_ITERATIONS. A lower count can only come from a tampered blob, which would
+  // make the passphrase cheap to guess from a copy of the blob, so it is refused (as is an absurd count).
+  if (!Number.isInteger(blob.iterations) || blob.iterations < PBKDF2_ITERATIONS || blob.iterations > 10_000_000) {
+    throw new Error("The saved account in this browser is damaged or was changed. Restore it from your 24 words.");
+  }
   const key = await deriveKey(passphrase, unb64(blob.salt), blob.iterations);
   try {
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(blob.iv) as BufferSource }, key, unb64(blob.ct) as BufferSource);

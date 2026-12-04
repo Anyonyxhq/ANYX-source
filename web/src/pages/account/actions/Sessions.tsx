@@ -72,7 +72,8 @@ export function SessionsPanel() {
   const tierOk = (data.tier ?? 0) >= 2;
   const [label, setLabel] = useState("agent-1");
   const [height, setHeight] = useState(8);
-  const [targets, setTargets] = useState([EXTERNAL.montra.router, data.token].filter(Boolean).join("\n"));
+  // Only the router by default: the caps limit HYPE, not tokens, so a token target can move the whole balance.
+  const [targets, setTargets] = useState<string>(EXTERNAL.montra.router);
   const [perCall, setPerCall] = useState("0.5");
   const [total, setTotal] = useState("2");
   const [days, setDays] = useState("30");
@@ -85,6 +86,7 @@ export function SessionsPanel() {
     .map((s) => s.trim())
     .filter(Boolean);
   const badTargets = tlist.filter((t) => !isAddress(t) || t.toLowerCase() === data.address.toLowerCase());
+  const nonRouter = tlist.filter((t) => isAddress(t) && t.toLowerCase() !== EXTERNAL.montra.router.toLowerCase());
   const maxPer = perCall.trim() === "0" ? 0n : parseAmount(perCall);
   const maxTotal = total.trim() === "0" ? 0n : parseAmount(total);
   const d = Number(days);
@@ -174,10 +176,19 @@ export function SessionsPanel() {
               Session root <span className="mono">{short(gen.root, 10)}</span>
             </p>
           )}
-          <Field label="Allowed contracts" htmlFor="s-targets" hint={`One per line. Defaults: the ${BRAND.launchpad.name} router${data.token ? ` and ${BRAND.tickerTag}` : ""}.`}>
+          <Field label="Allowed contracts" htmlFor="s-targets" hint={`One per line. Default: the ${BRAND.launchpad.name} router.`}>
             <textarea id="s-targets" className="input mono" rows={3} value={targets} onChange={(e) => setTargets(e.target.value)} spellCheck={false} />
           </Field>
           {badTargets.length > 0 && <p className="val-error">Not allowed as a target: {badTargets.join(", ")}</p>}
+          {nonRouter.length > 0 && (
+            <Notice kind="warn" title="The caps below limit HYPE only">
+              <p>
+                A session that can call a token contract can transfer or approve this account's whole balance of that token,
+                whatever the caps say. Add a token only if the agent must move it, and keep in this account only what it may
+                lose.
+              </p>
+            </Notice>
+          )}
           <div className="field-row field-row-3">
             <Field label="Max HYPE per call" htmlFor="s-per">
               <input id="s-per" className="input mono" inputMode="decimal" value={perCall} onChange={(e) => setPerCall(e.target.value)} />

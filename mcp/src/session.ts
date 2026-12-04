@@ -26,7 +26,7 @@ import {
 } from "../../sdk/src/qwots.js";
 import { quantumAccountAbi, entryPointAbi } from "../../sdk/src/abi.js";
 import { EXTERNAL } from "../../sdk/src/addresses.js";
-import type { UserOp } from "../../sdk/src/account.js";
+import { computeUserOpHash, type UserOp } from "../../sdk/src/account.js";
 import { FileKeyStore, ProcessLock } from "./state.js";
 
 export const SESSION_LABEL = "mcp-agent";
@@ -149,13 +149,22 @@ export class SessionKey {
     return next;
   }
 
+  /**
+   * Computed locally from the operation and the configured chain, never taken from the RPC: a dishonest RPC could
+   * otherwise make the session key sign an operation the agent never built. The EntryPoint's answer must agree.
+   */
   async userOpHash(op: UserOp): Promise<Hex> {
-    return (await this.client.readContract({
+    const chainId = this.client.chain?.id;
+    if (!chainId) throw new Error("the client must be configured with its chain");
+    const local = computeUserOpHash(op, chainId);
+    const remote = (await this.client.readContract({
       address: EXTERNAL.entryPoint,
       abi: entryPointAbi,
       functionName: "getUserOpHash",
       args: [op],
     })) as Hex;
+    if (remote.toLowerCase() !== local.toLowerCase()) throw new Error("the RPC returned a different operation hash than this operation has: not signing");
+    return local;
   }
 
   /** Signs with kind = 1 (session). Burns one leaf locally even if the op never lands. */
