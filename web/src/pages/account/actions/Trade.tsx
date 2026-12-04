@@ -31,7 +31,7 @@ export function TradePanel() {
   const [noProtection, setNoProtection] = useState(false);
   const price = useAsync(() => montraPrice(token!), [token], { enabled: !!token, interval: 30_000 });
 
-  if (!token) return <TokenSoon>Buying and selling {BRAND.tickerTag} from this account opens at launch.</TokenSoon>;
+  if (!token) return <TokenSoon>Buying and selling {BRAND.tickerTag} from this account opens soon.</TokenSoon>;
 
   const amountIn = parseAmount(amt);
   const slipBps = Math.round(Number(slip) * 100);

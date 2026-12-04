@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { EXTERNAL } from "@sdk/addresses.js";
-import { planBuyback } from "@sdk/keeper.js";
+import { collectsCreatorFees, planBuyback } from "@sdk/keeper.js";
 import { feeCollectorAbi, quantumCanaryAbi } from "@sdk/abi.js";
 import { BRAND } from "../brand";
 import { DEPLOYMENT } from "../config";
@@ -24,14 +24,14 @@ export default function Flywheel() {
       <header className="page-head">
         <h1 className="display-sm">The keyless treasury</h1>
         <p className="lede">
-          {BRAND.tickerTag}'s {BRAND.launchpad.name} creator fees go to the FeeCollector, a contract nobody holds a key to.
-          Anyone can pull the fees and split them by its fixed rules. The wallet that presses the button only pays gas.
+          Account fees go to the FeeCollector, a contract nobody holds a key to. Anyone can split them by its fixed rules and
+          run the buyback. The wallet that presses the button only pays gas.
         </p>
       </header>
 
       {!DEPLOYMENT.feeCollector ? (
         <Section id="split" title="Where the fees go">
-          <SplitBars stakers={3000} canary={1000} ops={1000} note="Planned split at launch." />
+          <SplitBars stakers={3000} canary={1000} ops={1000} note="Planned split." />
           <NotDeployed what="FeeCollector" />
         </Section>
       ) : (
@@ -154,6 +154,10 @@ function Keeper({ s, reload }: { s: CollectorStats; reload: () => void }) {
   const busy = !!tx.state.busy || !!plan.busy;
   const nextBuyback = Number(s.lastBuyback + s.minBuybackInterval) - Math.floor(Date.now() / 1000);
   const tokenLive = !!(DEPLOYMENT.token || DEPLOYMENT.poolId);
+  const poolId = DEPLOYMENT.poolId;
+  // only the pool's creator-fee recipient can claim; the button opens only if that is this collector
+  const ours = useAsync(() => collectsCreatorFees(publicClient, fc, poolId!), [fc, poolId], { enabled: !!poolId });
+  const canClaim = !!poolId && ours.data === true;
 
   const doBuyback = async () => {
     setPlan({ busy: true });
@@ -176,19 +180,25 @@ function Keeper({ s, reload }: { s: CollectorStats; reload: () => void }) {
         <li>
           <div>
             <h3>Claim {BRAND.launchpad.name} fees</h3>
-            <p>Pulls accrued creator fees from the {BRAND.launchpad.name} hook into the FeeCollector.</p>
-            {!DEPLOYMENT.poolId && <p className="muted">Opens when {BRAND.tickerTag} launches on {BRAND.launchpad.name} (launching soon).</p>}
+            <p>Pulls accrued creator fees from the {BRAND.launchpad.name} hook into the FeeCollector, when it is the pool's recipient.</p>
+            {!poolId && <p className="muted">Opens when {BRAND.tickerTag} is switched on in the contracts.</p>}
+            {poolId && ours.data === false && (
+              <p className="muted">
+                {BRAND.tickerTag}'s creator fees go to the wallet that launched the pool, not to the FeeCollector, so there is nothing to
+                claim here.
+              </p>
+            )}
           </div>
           <button
             className="btn"
             type="button"
-            disabled={busy || !DEPLOYMENT.poolId}
+            disabled={busy || !canClaim}
             onClick={async () => {
               await tx.run("Claim fees", {
                 address: fc,
                 abi: feeCollectorAbi,
                 functionName: "claimMontraFees",
-                args: [EXTERNAL.montra.hook, DEPLOYMENT.poolId!],
+                args: [EXTERNAL.montra.hook, poolId!],
               });
               reload();
             }}

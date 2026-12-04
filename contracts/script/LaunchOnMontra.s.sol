@@ -39,8 +39,8 @@ contract LaunchOnMontra is Script {
         (address token, bytes32 poolId) = FACTORY.launch{value: firstBuy}(p);
         PoolKey memory key = PoolKey(address(0), token, 0x800000, 200, HOOK);
         require(V4Lib.poolId(key) == poolId, "unexpected pool key");
-        QuantumStaking staking = new QuantumStaking(IERC20(token));
-        hub.setUtility(token, address(staking));
+        hub.setUtility(token); // the hub creates the staking contract itself
+        QuantumStaking staking = QuantumStaking(payable(address(hub.staking())));
         collector.setBuybackPool(key);
         vm.stopBroadcast();
 

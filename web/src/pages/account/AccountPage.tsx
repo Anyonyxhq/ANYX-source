@@ -232,7 +232,7 @@ function Dashboard() {
               <p className="wallet-sub">
                 {d.deposit > 0n && <span>+ {fmtHype(d.deposit, 6)} set aside for gas</span>}
                 <span>
-                  {BRAND.tickerTag}: {d.token ? fmtUnits(d.tokenBal ?? 0n) : "launching soon"}
+                  {BRAND.tickerTag}: {d.token ? fmtUnits(d.tokenBal ?? 0n) : "switching on soon"}
                 </span>
               </p>
             </div>
@@ -305,7 +305,7 @@ function Dashboard() {
             <Readout
               rows={[
                 ["Fee per transaction", d.opFee !== undefined ? (d.opFee === 0n ? "none" : fmtHype(d.opFee)) : "–"],
-                ["Tier", !d.token ? <span className="muted">launching soon</span> : d.tier !== undefined ? String(d.tier) : <span className="muted">–</span>],
+                ["Tier", !d.token ? <span className="muted">switching on soon</span> : d.tier !== undefined ? String(d.tier) : <span className="muted">–</span>],
                 ["Key set", `#${d.epoch}`],
                 ["Contract", d.deployed ? "deployed" : "not yet"],
               ]}

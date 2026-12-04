@@ -62,14 +62,14 @@ export function Notice({ kind = "info", title, children }: { kind?: NoticeKind; 
   );
 }
 
-/** The system is live but the utility token has not launched on the launchpad yet. */
+/** The token trades on the launchpad, but its utility (staking, tiers) is not switched on in the contracts yet. */
 export function TokenSoon({ children }: { children?: ReactNode }) {
   return (
     <div className="notdeployed">
       <p className="notdeployed-title">
-        {BRAND.tickerTag}: launching soon on {BRAND.launchpad.name}
+        {BRAND.tickerTag}: staking and tiers switch on soon
       </p>
-      <p>{children ?? `Buying, selling, staking and tiers open when ${BRAND.tickerTag} launches. Everything else on this account works today.`}</p>
+      <p>{children ?? `${BRAND.tickerTag} already trades on ${BRAND.launchpad.name}. Buying, selling, staking and tiers from this account open when they are switched on. Everything else on this account works today.`}</p>
     </div>
   );
 }

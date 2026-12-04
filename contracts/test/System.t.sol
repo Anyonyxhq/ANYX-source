@@ -3,6 +3,7 @@ pragma solidity ^0.8.28;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {PackedUserOperation} from "../src/interfaces/IERC4337.sol";
+import {IPoolManager} from "../src/interfaces/IUniswapV4.sol";
 import {IMontraRouter, MontraSwap} from "../src/interfaces/IMontra.sol";
 import {QuantumAccount} from "../src/account/QuantumAccount.sol";
 import {QuantumAccountFactory} from "../src/account/QuantumAccountFactory.sol";
@@ -431,7 +432,7 @@ contract SystemTest is SystemBase {
 
     // ───────────────────────────── flywheel: Montra fees → stakers / canary / ops / buyback-burn ─────────────────
 
-    function test_flywheel_montraFeesToBuybackBurn() public {
+    function test_flywheel_montraFeesToBuybackBurn() public virtual {
         // A staker exists so rewards accrue.
         _buy(bob, 2 ether);
         uint256 amt = IERC20(token).balanceOf(bob);
@@ -523,7 +524,8 @@ contract SystemTest is SystemBase {
         collector.distribute();
         assertEq(canary.bounty(), bountyBefore, "no more canary funding after Q-Day");
         assertEq(staking.totalRewards(), 0.3 ether, "stakers still 30%");
-        assertEq(collector.buybackReserve(), 0.6 ether, "canary's 10% redirected to buyback");
+        // the canary's 10% and the ops 10% (an elliptic-curve treasury is the attacker's after Q-Day) stay in the buyback
+        assertEq(collector.buybackReserve(), 0.7 ether, "canary and EC ops shares redirected to buyback");
     }
 
     function test_qday_quantumOwnerKeepsControl() public {
@@ -613,5 +615,174 @@ contract SystemTest is SystemBase {
         vm.prank(bob);
         mailbox.send{value: 0.00005 ether}(alice, new bytes(1088), "hi");
         assertEq(address(collector).balance, 0.00005 ether);
+    }
+
+    // ───────────────────────────── v3: review fixes ─────────────────────────────
+
+    /// The hub creates the staking contract itself: nobody can bind code that freezes or upgrades the accounts.
+    function test_v3_hubCreatesItsOwnStaking() public {
+        assertEq(
+            address(QuantumStaking(payable(address(hub.staking()))).token()), token, "staking of this token"
+        );
+        vm.expectRevert(QuantumHub.AlreadySet.selector);
+        hub.setUtility(makeAddr("anotherToken")); // bound once, for good
+    }
+
+    /// Even a staking contract that reverts (or burns all gas) cannot stop an account: its calls run, the fee is
+    /// charged at tier 0, and the owner can still administer it (here: cancel a guardian's recovery).
+    function test_v3_brokenStakingFreezesNothing() public {
+        QWOTSSigner.Key memory k = _key("frozen?", 0);
+        QWOTSSigner.Key memory g = _key("frozen-guardian", 0);
+        address acc = _addr(k);
+        address guardian = _addr(g);
+        vm.deal(acc, 2 ether);
+        vm.deal(guardian, 1 ether);
+        _run(g, _exec(bob, 0, ""));
+        address[] memory gs = new address[](1);
+        gs[0] = guardian;
+        _run(k, _exec(acc, 0, abi.encodeCall(QuantumAccount.setGuardians, (gs, 1))));
+        _run(
+            g,
+            _exec(
+                acc,
+                0,
+                abi.encodeCall(QuantumAccount.proposeRecovery, (keccak256("thief"), bytes32(uint256(1))))
+            )
+        );
+
+        vm.etch(address(hub.staking()), hex"5b600056"); // JUMPDEST; jump to 0 forever: burns all gas it is given
+        assertEq(hub.tierOf(acc), 0);
+
+        uint256 bobBefore = bob.balance;
+        _run(k, _exec(bob, 0.1 ether, ""));
+        assertEq(bob.balance, bobBefore + 0.1 ether, "the account still moves funds");
+        _run(k, _exec(acc, 0, abi.encodeCall(QuantumAccount.cancelRecovery, ())));
+        (,, uint64 readyAt,) = QuantumAccount(payable(acc)).recovery();
+        assertEq(readyAt, 0, "the owner still cancels a recovery");
+    }
+
+    /// A fee collector that refuses payment cannot freeze accounts either: the fee is skipped, the call runs.
+    function test_v3_refusingCollectorFreezesNothing() public {
+        QWOTSSigner.Key memory k = _key("collector-down", 0);
+        address acc = _addr(k);
+        vm.deal(acc, 1 ether);
+        _run(k, _exec(bob, 0, "")); // deploy
+        vm.etch(address(collector), hex"60006000fd"); // revert(0, 0)
+        uint256 bobBefore = bob.balance;
+        _run(k, _exec(bob, 0.1 ether, ""));
+        assertEq(bob.balance, bobBefore + 0.1 ether);
+    }
+
+    /// After Q-Day, an extra factory (added through the timelock) cannot vouch for an elliptic-curve owner or guardian.
+    function test_v3_extraFactoryCannotRestoreEcAuthority() public {
+        QWOTSSigner.Key memory k = _key("alice-v3", 0);
+        address acc = _addr(k);
+        vm.deal(acc, 1 ether);
+        address ecGuardian = makeAddr("ecGuardianV3");
+        address[] memory gs = new address[](1);
+        gs[0] = ecGuardian;
+        _run(k, _exec(acc, 0, abi.encodeCall(QuantumAccount.setGuardians, (gs, 1))));
+
+        YesFactory yes = new YesFactory();
+        hub.scheduleFactory(address(yes));
+        vm.warp(block.timestamp + hub.TIMELOCK());
+        hub.applyFactory();
+        assertTrue(hub.isQuantumAccount(address(this)), "the extra factory vouches for anyone");
+        _breakCanary();
+
+        assertFalse(hub.isAdmin(address(this)), "but not for the hub's EC owner");
+        vm.prank(ecGuardian);
+        vm.expectRevert(QuantumAccount.NotGuardian.selector);
+        QuantumAccount(payable(acc)).proposeRecovery(keccak256("attacker"), bytes32(uint256(1)));
+    }
+
+    /// Only listed bundlers get sponsored ops: an account bundling its own cannot farm the paymaster deposit.
+    function test_v3_paymasterServesListedBundlersOnly() public {
+        QWOTSSigner.Key memory k = _key("whale-v3", 0);
+        address acc = _addr(k);
+        vm.deal(acc, 10 ether);
+        _buyInto(k, acc, 1 ether);
+        _stakeAll(k, acc);
+        paymaster.deposit{value: 1 ether}();
+        PackedUserOperation memory op = _sign(_sponsoredOp(acc, _exec(bob, 0, "")), k);
+        PackedUserOperation[] memory ops_ = new PackedUserOperation[](1);
+        ops_[0] = op;
+        address self = makeAddr("selfBundler");
+        vm.prank(self, self);
+        vm.expectRevert(); // FailedOpWithRevert(AA33, NotBundler)
+        EP.handleOps(ops_, payable(self));
+        _submit(op); // the listed bundler: sponsored
+        assertLt(paymaster.depositBalance(), 1 ether);
+    }
+
+    /// Sessions must expire, and a root is added once: a revoked session can never come back.
+    function test_v3_sessionsExpireAndStayRevoked() public {
+        QWOTSSigner.Key memory k = _key("sess-v3", 0);
+        address acc = _addr(k);
+        vm.deal(acc, 10 ether);
+        _buyInto(k, acc, 1 ether);
+        _stakeAll(k, acc);
+        QuantumAccount a = QuantumAccount(payable(acc));
+        address[] memory targets = new address[](1);
+        targets[0] = address(MONTRA_ROUTER);
+        bytes32 r = keccak256("agent root");
+        vm.startPrank(acc);
+        vm.expectRevert(QuantumAccount.BadExpiry.selector);
+        a.addSession(r, bytes32(0), 0, 1 ether, 1 ether, targets);
+        vm.expectRevert(QuantumAccount.BadExpiry.selector);
+        a.addSession(r, bytes32(0), uint48(block.timestamp), 1 ether, 1 ether, targets);
+        a.addSession(r, bytes32(0), uint48(block.timestamp + 1 days), 1 ether, 1 ether, targets); // zero pubSeed
+        a.revokeSession(r);
+        vm.expectRevert(QuantumAccount.SessionExists.selector);
+        a.addSession(r, bytes32(0), uint48(block.timestamp + 1 days), 1 ether, 1 ether, targets);
+        vm.stopPrank();
+    }
+
+    /// A fake "hook" can no longer inflate the claimed total: only HYPE that actually arrived counts.
+    function test_v3_fakeHookClaimsNothing() public {
+        FakeHook fake = new FakeHook();
+        uint256 claimed = collector.claimMontraFees(address(fake), bytes32(0));
+        assertEq(claimed, 0);
+        assertEq(collector.totalMontraClaimed(), 0);
+    }
+
+    /// After Q-Day the ops share still goes to an ops treasury that is a Quantum Account.
+    function test_v3_quantumOpsTreasuryStillPaidAfterQDay() public {
+        QWOTSSigner.Key memory k = _key("ops-v3", 0);
+        address ops = _addr(k);
+        vm.deal(ops, 1 ether);
+        _run(k, _exec(bob, 0, "")); // deploy
+        FeeCollector fc = new FeeCollector(hub, IPoolManager(address(0)), 3000, 1000, 1000, ops);
+        _breakCanary();
+        vm.deal(address(fc), 1 ether);
+        uint256 before = ops.balance;
+        fc.distribute();
+        assertEq(ops.balance, before + 0.1 ether);
+    }
+
+    /// The paymaster's EntryPoint stake can be withdrawn, and only to the FeeCollector.
+    function test_v3_paymasterStakeReturnsToCollector() public {
+        paymaster.addStake{value: 1 ether}(1 days);
+        paymaster.unlockStake();
+        vm.warp(block.timestamp + 1 days);
+        uint256 before = address(collector).balance;
+        paymaster.withdrawStake();
+        assertEq(address(collector).balance, before + 1 ether);
+    }
+}
+
+contract YesFactory {
+    function isAccount(address) external pure returns (bool) {
+        return true;
+    }
+}
+
+contract FakeHook {
+    function sweep(bytes32) external pure returns (uint256, uint256) {
+        return (1e30, 0);
+    }
+
+    function claim(bytes32, address) external pure returns (uint256) {
+        return 1e30;
     }
 }

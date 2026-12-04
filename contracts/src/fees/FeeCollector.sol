@@ -99,10 +99,13 @@ contract FeeCollector is IUnlockCallback, ReentrancyGuard {
 
     // ───────────────────────────── Montra creator fees ─────────────────────────────
 
-    /// @notice Permissionless: pulls this pool's creator fees from the Montra hook into this contract.
+    /// @notice Permissionless: pulls this pool's creator fees from the Montra hook into this contract. What counts as
+    ///         claimed is what arrived, measured here, not what the hook says: any contract can be passed as `hook`.
     function claimMontraFees(address hook, bytes32 poolId) external nonReentrant returns (uint256 amount) {
+        uint256 before = address(this).balance;
         IMontraLaunchHook(hook).sweep(poolId);
-        amount = IMontraLaunchHook(hook).claim(poolId, address(this));
+        IMontraLaunchHook(hook).claim(poolId, address(this));
+        amount = address(this).balance - before;
         totalMontraClaimed += amount;
         emit MontraFeesClaimed(poolId, amount);
     }
@@ -134,6 +137,9 @@ contract FeeCollector is IUnlockCallback, ReentrancyGuard {
         // After Q-Day the canary has done its job, and its address is in an attacker's hands (who could make it
         // revert via EIP-7702), so stop funding it.
         if (hub.isQDay()) toCanary = 0;
+        // After Q-Day an elliptic-curve ops treasury is the attacker's, and a frozen admin cannot move it: its
+        // share stays in the buyback reserve unless the treasury is a Quantum Account of the first factory.
+        if (hub.isQDay() && !hub.isCoreAccount(opsTreasury)) toOps = 0;
 
         if (toStakers > 0) {
             IRewardSink(staking).notifyReward{value: toStakers}();

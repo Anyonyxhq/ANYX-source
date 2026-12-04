@@ -1,0 +1,8 @@
+{
+  "base": "99901",
+  "chainId": 99901,
+  "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+  "hub": "0x1796428e16DF32323afbf43C3b0cAdBaB73F5F2F",
+  "inheritance": "0x91315FDF1ED9E9aB3dd5a9E659FC1f8AcA53e5eb",
+  "sealedOtc": "0x276383fA27b8F5BE8D4720486aCcFf310B7F7b9B"
+}

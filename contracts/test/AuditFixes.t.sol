@@ -86,8 +86,8 @@ contract AuditFixesTest is Test {
         factory = new QuantumAccountFactory(IEntryPoint(address(ep)), hub);
         hub.setAccountFactory(address(factory));
         token = new MockERC20("Q", "Q");
-        staking = new QuantumStaking(IERC20(address(token)));
-        hub.setUtility(address(token), address(staking));
+        hub.setUtility(address(token));
+        staking = QuantumStaking(payable(address(hub.staking())));
     }
 
     function _acct(string memory name) internal returns (QuantumAccount a, QWOTSSigner.Key memory k) {
@@ -292,7 +292,7 @@ contract AuditFixesTest is Test {
         address[] memory targets = new address[](1);
         targets[0] = router;
         vm.prank(address(a));
-        a.addSession(s.root(), s.pubSeed, 0, 1 ether, 100 ether, targets);
+        a.addSession(s.root(), s.pubSeed, uint48(block.timestamp + 30 days), 1 ether, 100 ether, targets);
     }
 
     function _sessionOp(QuantumAccount a, QWOTSSigner.Key memory s, address router, uint256 leaf, bytes32 h)
@@ -339,7 +339,7 @@ contract AuditFixesTest is Test {
         address[] memory targets = new address[](1);
         targets[0] = router;
         vm.prank(address(a));
-        a.addSession(s.root(), s.pubSeed, 0, 1 ether, 100 ether, targets);
+        a.addSession(s.root(), s.pubSeed, uint48(block.timestamp + 30 days), 1 ether, 100 ether, targets);
         assertEq(a.sessionEpoch(s.root()), 1);
         assertEq(_sessionOp(a, s, router, 0, keccak256("op")) & 1, 0);
     }
@@ -353,7 +353,7 @@ contract AuditFixesTest is Test {
         address[] memory targets = new address[](1);
         targets[0] = router;
         vm.prank(address(a));
-        a.addSession(s.root(), s.pubSeed, 0, 0, 0.01 ether, targets); // 0.01 HYPE lifetime, no value
+        a.addSession(s.root(), s.pubSeed, uint48(block.timestamp + 30 days), 0, 0.01 ether, targets); // 0.01 HYPE lifetime, no value
 
         PackedUserOperation memory op;
         op.sender = address(a);

@@ -126,7 +126,7 @@ export function SessionsPanel() {
           <p>
             {data.token
               ? `Agent sessions unlock when the account stakes enough ${BRAND.tickerTag} for tier 2 (the ${BRAND.badge} tier). Current tier: ${data.tier ?? "unknown"}.`
-              : `Agent sessions need tier 2, which opens when ${BRAND.tickerTag} launches on ${BRAND.launchpad.name}. Launching soon.`}
+              : `Agent sessions need tier 2, which opens when ${BRAND.tickerTag} staking is switched on. Coming soon.`}
           </p>
         </Notice>
       )}

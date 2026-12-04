@@ -94,12 +94,14 @@ async function main() {
   // 2. Buy the token on Montra straight from the Quantum Account.
   const key = poolKeyFor(tok.token);
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600 * 24);
+  // enough for tier 3 (gasless) at the pool's price: a fresh test token, or the live token on a fork of mainnet
+  const spend = parseEther(process.env.BUY_HYPE ?? "1.5");
   const buy = encodeFunctionData({
     abi: montraRouterAbi,
     functionName: "swapExactIn",
-    args: [{ key, zeroForOne: true, amountIn: parseEther("1"), minAmountOut: 0n, recipient: w.address, deadline }],
+    args: [{ key, zeroForOne: true, amountIn: spend, minAmountOut: 0n, recipient: w.address, deadline }],
   });
-  await send(w, await w.buildOp(encodeExecute(EXTERNAL.montra.router, parseEther("1"), buy)), "buy token on Montra");
+  await send(w, await w.buildOp(encodeExecute(EXTERNAL.montra.router, spend, buy)), "buy token on Montra");
   const bal = await client.readContract({ address: tok.token, abi: erc20Abi, functionName: "balanceOf", args: [w.address] });
   console.log("  token balance:", formatEther(bal));
 

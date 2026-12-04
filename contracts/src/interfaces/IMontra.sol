@@ -18,6 +18,8 @@ interface IMontraLaunchHook {
     function lowerTotalFee(bytes32 poolId, uint24 totalFee) external;
     function lockFee(bytes32 poolId) external;
     function pendingCreator(bytes32 poolId) external view returns (uint256);
+    /// @notice The address that receives the pool's creator fees (the only one that can claim them).
+    function recipientOf(bytes32 poolId) external view returns (address);
 }
 
 struct MontraSwap {

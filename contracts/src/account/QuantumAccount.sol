@@ -51,6 +51,8 @@ contract QuantumAccount is IAccount {
     ///         guardian cannot wipe the others' proposal before they have had time to approve it.
     uint256 public constant PROPOSAL_LOCK = 1 days;
     uint256 public constant MAX_GUARDIANS = 7;
+    /// Gas forwarded with the fee: enough for the FeeCollector's receive, too little to do anything costly.
+    uint256 internal constant FEE_SEND_GAS = 50_000;
 
     IEntryPoint public immutable entryPoint;
     QuantumHub public immutable hub;
@@ -75,6 +77,9 @@ contract QuantumAccount is IAccount {
     mapping(uint64 recoveryId => mapping(address guardian => bool)) public recoveryApproved;
     uint64 internal _recoveryNonce;
     uint64 public recoveryProposedAt;
+    /// Every session root this account ever added. A root is added once: a revoked session can never come back
+    /// (with its spent budget reset and its old targets still allowed).
+    mapping(bytes32 sessionRoot => bool) public sessionUsed;
 
     event Initialized(bytes32 root, bytes32 pubSeed);
     event KeyRotated(uint256 epoch, bytes32 root, bytes32 pubSeed);
@@ -84,6 +89,7 @@ contract QuantumAccount is IAccount {
     );
     event SessionRevoked(bytes32 indexed sessionRoot);
     event FeePaid(address indexed collector, uint256 amount);
+    event FeeSkipped(address indexed collector, uint256 amount);
     event GuardiansSet(address[] guardians, uint8 threshold);
     event RecoveryProposed(uint64 indexed id, address indexed by, bytes32 root);
     event RecoveryApproved(uint64 indexed id, address indexed by, uint256 approvals);
@@ -97,6 +103,7 @@ contract QuantumAccount is IAccount {
     error FeeUnpaid();
     error TierTooLow(uint8 have, uint8 need);
     error SessionExists();
+    error BadExpiry();
     error BadGuardians();
     error NotGuardian();
     error NoRecovery();
@@ -265,15 +272,34 @@ contract QuantumAccount is IAccount {
         }
     }
 
-    /// @dev Per-operation protocol fee in HYPE, waived for tier-2+ stakers of the utility token.
+    /// @dev Per-operation protocol fee in HYPE, waived for tier-2+ stakers of the utility token. Nothing on the
+    ///      system's side can make a call fail through the fee: a fee lookup that reverts or a collector that refuses
+    ///      skips it. Otherwise the configuration (or whoever controls it) could freeze every account, including the
+    ///      calls that rotate its keys or cancel a recovery. Only the account's own balance being short of the fee
+    ///      fails the call, as it always did (skipping it would let an account that keeps no balance never pay).
     function _chargeFee() internal {
-        address collector = hub.feeCollector();
+        address collector;
+        uint256 fee;
+        try hub.feeCollector() returns (address c) {
+            collector = c;
+        } catch {
+            return;
+        }
         if (collector == address(0)) return;
-        uint256 fee = hub.opFeeFor(address(this));
+        try hub.opFeeFor(address(this)) returns (uint256 f) {
+            fee = f;
+        } catch {
+            return;
+        }
         if (fee == 0) return;
-        (bool ok,) = payable(collector).call{value: fee}("");
-        if (!ok) revert FeeUnpaid();
-        emit FeePaid(collector, fee);
+        if (fee > hub.MAX_OP_FEE()) {
+            emit FeeSkipped(collector, fee);
+            return;
+        }
+        if (fee > address(this).balance) revert FeeUnpaid();
+        (bool ok,) = payable(collector).call{value: fee, gas: FEE_SEND_GAS}("");
+        if (ok) emit FeePaid(collector, fee);
+        else emit FeeSkipped(collector, fee);
     }
 
     // ───────────────────────────── self-administration (PQ-signed) ─────────────────────────────
@@ -299,7 +325,10 @@ contract QuantumAccount is IAccount {
     ) external onlySelf {
         uint8 t = hub.tierOf(address(this));
         if (t < hub.SESSION_TIER()) revert TierTooLow(t, hub.SESSION_TIER());
-        if (sessions[sessionRoot].pubSeed != bytes32(0)) revert SessionExists();
+        if (sessionUsed[sessionRoot]) revert SessionExists();
+        // a session must end: the EntryPoint reads validUntil = 0 as "valid forever"
+        if (validUntil <= block.timestamp) revert BadExpiry();
+        sessionUsed[sessionRoot] = true;
         sessions[sessionRoot] = Session(sessionPubSeed, validUntil, maxValuePerCall, true, maxTotalValue, 0);
         sessionEpoch[sessionRoot] = epoch;
         for (uint256 i; i < targets.length; i++) {
@@ -369,7 +398,7 @@ contract QuantumAccount is IAccount {
     ///      counts, so it may not propose or approve either (a proposal from it could only wipe honest ones).
     function _onlyCountingGuardian() internal view {
         if (!isGuardian[msg.sender]) revert NotGuardian();
-        if (hub.isQDay() && !hub.isQuantumAccount(msg.sender)) revert NotGuardian();
+        if (hub.isQDay() && !hub.isCoreAccount(msg.sender)) revert NotGuardian();
     }
 
     function _approve(uint64 id) internal {
@@ -402,7 +431,7 @@ contract QuantumAccount is IAccount {
         for (uint256 i; i < _guardians.length; i++) {
             address g = _guardians[i];
             if (!recoveryApproved[id][g]) continue;
-            if (qDay && !hub.isQuantumAccount(g)) continue;
+            if (qDay && !hub.isCoreAccount(g)) continue;
             n++;
         }
     }

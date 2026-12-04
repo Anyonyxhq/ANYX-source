@@ -65,7 +65,8 @@ contract AuditFixesForkTest is SystemBase {
         pmAcc = _tier3("whale");
         paymaster.deposit{value: 1 ether}();
         vm.fee(1 gwei);
-        me = makeAddr("selfBundler");
+        me = makeAddr("listedBundler");
+        paymaster.setBundler(me, true); // the budget must hold even for a bundler the admin trusts
 
         uint256 day = block.timestamp / 1 days;
         uint256 dep0 = paymaster.depositBalance();

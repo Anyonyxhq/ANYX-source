@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BRAND } from "../brand";
 import { DEPLOYMENT } from "../config";
 import { getLenis, reducedMotion } from "../motion/motion";
-import { Addr } from "../components/ui";
+import { Addr, CopyButton } from "../components/ui";
 
 const ENTRY_POINT = "0x0000000071727De22E5E9d8BAf0edAc6f37da032";
 const CANARY_ADDRESS = "0xAc7d3B73Af3841dA7E70f753dc8DF6E19779bb08";
@@ -185,7 +185,7 @@ export default function Docs() {
     document.getElementById(`doc-${id}-h`)?.focus({ preventScroll: true });
   };
 
-  const addr = (a?: string) => (a ? <Addr a={a} full copy /> : <span className="muted">After the {BRAND.launchpad.name} launch</span>);
+  const addr = (a?: string) => (a ? <Addr a={a} full copy /> : <span className="muted">Switching on soon</span>);
 
   return (
     <>
@@ -451,9 +451,14 @@ export default function Docs() {
           {/* ───────────── token ───────────── */}
           <D id="token">
             <p>
-              {BRAND.tickerTag} launches on {BRAND.launchpad.name}, paired with HYPE. The account works fully without it; staking
-              it from inside the account makes the account cheaper and unlocks extras. Tier thresholds below are the launch
-              settings; they can only change through a 48-hour public timelock.
+              {BRAND.tickerTag} trades on{" "}
+              <a href={BRAND.token.trade} target="_blank" rel="noreferrer">
+                {BRAND.launchpad.name}
+              </a>
+              , paired with HYPE. The official contract is <span className="mono">{BRAND.token.address}</span>{" "}
+              <CopyButton value={BRAND.token.address} label="Copy" />; any other address using the name is not ours. The account
+              works fully without it; staking it from inside the account makes the account cheaper and unlocks extras. Tier
+              thresholds below are the current settings; they can only change through a 48-hour public timelock.
             </p>
             <Table
               head={["Tier", "Stake", "What it unlocks"]}
@@ -480,8 +485,9 @@ export default function Docs() {
               ]}
             />
             <p>
-              Fees and the token's {BRAND.launchpad.name} trading fees go to a fee contract that <strong>nobody holds a key
-              to</strong>: it has no withdraw function, only fixed rules that anyone can trigger.
+              Account fees go to a fee contract that <strong>nobody holds a key to</strong>: it has no withdraw function, only
+              fixed rules that anyone can trigger. {BRAND.tickerTag}'s {BRAND.launchpad.name} creator fees are not part of it:
+              they go to the wallet that launched the pool.
             </p>
             <Table
               head={["Share", "Goes to"]}
@@ -593,7 +599,7 @@ export default function Docs() {
                 ["Inheritance", addr(DEPLOYMENT.inheritance)],
                 ["Sealed OTC", addr(DEPLOYMENT.sealedOtc)],
                 ["EntryPoint v0.7", addr(ENTRY_POINT)],
-                [BRAND.tickerTag, addr(DEPLOYMENT.token)],
+                [BRAND.tickerTag, addr(BRAND.token.address)],
                 ["Staking", addr(DEPLOYMENT.staking)],
               ]}
             />

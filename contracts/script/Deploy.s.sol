@@ -18,7 +18,8 @@ import {QuantumMailbox} from "../src/mailbox/QuantumMailbox.sol";
 ///
 /// Env (optional): DEPLOY_TAG (output deployments/<tag>.json, default chain id; use "local-fork" for rehearsals),
 ///                 OPS_TREASURY (default: deployer), OP_FEE_WEI, TIER1/TIER2/TIER3 (whole tokens),
-///                 STAKERS_BPS, CANARY_BPS, OPS_BPS.
+///                 STAKERS_BPS, CANARY_BPS, OPS_BPS, RELAYER_ADDRESS (the one bundler whose bundles the paymaster
+///                 sponsors; more can be added with setBundler).
 contract Deploy is Script {
     IEntryPoint constant EP = IEntryPoint(0x0000000071727De22E5E9d8BAf0edAc6f37da032);
     IPoolManager constant PM = IPoolManager(0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1);
@@ -55,6 +56,9 @@ contract Deploy is Script {
         );
         hub.setFeeCollector(address(collector));
         QuantumPaymaster paymaster = new QuantumPaymaster(EP, hub);
+        // sponsored ops are bundled only by the project's relayer (RELAYER_ADDRESS); none are sponsored without it
+        address relayer = vm.envOr("RELAYER_ADDRESS", address(0));
+        if (relayer != address(0)) paymaster.setBundler(relayer, true);
         QuantumMailbox mailbox = new QuantumMailbox(hub);
         vm.stopBroadcast();
 

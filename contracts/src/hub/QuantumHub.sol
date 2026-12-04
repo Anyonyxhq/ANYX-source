@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {QuantumCanary} from "../canary/QuantumCanary.sol";
+import {QuantumStaking} from "../staking/QuantumStaking.sol";
 
 interface IStakingView {
     function stakedOf(address account) external view returns (uint256);
@@ -51,6 +53,7 @@ contract QuantumHub {
     /// @dev Gas each extra factory gets to answer `isAccount`. A factory that reverts, runs out of gas or returns
     ///      garbage simply answers "no", so it cannot brick `isQuantumAccount` for everyone.
     uint256 internal constant FACTORY_QUERY_GAS = 100_000;
+    uint256 internal constant STAKING_QUERY_GAS = 50_000;
 
     address public feeCollector;
 
@@ -90,10 +93,12 @@ contract QuantumHub {
 
     // ───────────────────────────── admin (quantum-aware) ─────────────────────────────
 
-    /// @notice True for the owner, unless Q-Day has happened and the owner is still an elliptic-curve key.
+    /// @notice True for the owner, unless Q-Day has happened and the owner is not an account of the first factory.
+    ///         Only the first factory counts here: an extra factory, added later through the timelock, must never be
+    ///         able to vouch for an elliptic-curve owner after Q-Day.
     function isAdmin(address who) public view returns (bool) {
         if (who != owner) return false;
-        if (canary.isQDay() && !isQuantumAccount(who)) return false;
+        if (canary.isQDay() && !isCoreAccount(who)) return false;
         return true;
     }
 
@@ -163,13 +168,15 @@ contract QuantumHub {
         return false;
     }
 
-    /// @notice Binds the Montra-launched token and its staking contract. One time only.
-    function setUtility(address token, address staking_) external onlyAdmin {
+    /// @notice Binds the Montra-launched token, one time only, and creates its staking contract here. Every account
+    ///         reads its tier (and so its fee) from staking, so the hub never takes a staking address from anyone:
+    ///         a contract that reverted, or reported any stake it liked, could freeze or upgrade every account.
+    function setUtility(address token) external onlyAdmin {
         if (utilityToken != address(0)) revert AlreadySet();
-        if (token == address(0) || staking_ == address(0)) revert ZeroAddress();
+        if (token == address(0)) revert ZeroAddress();
         utilityToken = token;
-        staking = IStakingView(staking_);
-        emit UtilitySet(token, staking_);
+        staking = IStakingView(address(new QuantumStaking(IERC20(token))));
+        emit UtilitySet(token, address(staking));
     }
 
     function setFeeCollector(address fc) external onlyAdmin {
@@ -203,6 +210,13 @@ contract QuantumHub {
 
     // ───────────────────────────── views used by the system ─────────────────────────────
 
+    /// @notice An account of the first factory, fixed at deployment. Used wherever being post-quantum carries
+    ///         authority after Q-Day (the hub's admin, account guardians, the ops treasury).
+    function isCoreAccount(address a) public view returns (bool) {
+        return address(accountFactory) != address(0) && accountFactory.isAccount(a);
+    }
+
+    /// @notice An account of the first factory or of a later one. Used for tiers, fees and sponsorship only.
     function isQuantumAccount(address a) public view returns (bool) {
         if (address(accountFactory) == address(0)) return false;
         if (accountFactory.isAccount(a)) return true;
@@ -215,8 +229,13 @@ contract QuantumHub {
         return false;
     }
 
+    /// @dev Read with a gas cap: whatever staking answers, a tier lookup can never make an account's call revert.
     function stakedOf(address account) public view returns (uint256) {
-        return address(staking) == address(0) ? 0 : staking.stakedOf(account);
+        if (address(staking) == address(0)) return 0;
+        (bool ok, bytes memory ret) = address(staking).staticcall{gas: STAKING_QUERY_GAS}(
+            abi.encodeCall(IStakingView.stakedOf, (account))
+        );
+        return ok && ret.length >= 32 ? abi.decode(ret, (uint256)) : 0;
     }
 
     function tierOf(address account) public view returns (uint8) {

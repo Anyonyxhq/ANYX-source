@@ -49,7 +49,7 @@ abstract contract SystemBase is Test {
     mapping(bytes32 => uint256) internal nextLeaf;
 
     function setUp() public virtual {
-        vm.createSelectFork("elysium", FORK_BLOCK);
+        vm.createSelectFork("elysium", _forkBlock());
 
         canary = new QuantumCanary();
         hub = new QuantumHub(
@@ -69,17 +69,22 @@ abstract contract SystemBase is Test {
         collector = new FeeCollector(hub, PM, 3_000, 1_000, 1_000, ops);
         hub.setFeeCollector(address(collector));
         paymaster = new QuantumPaymaster(EP, hub);
+        paymaster.setBundler(bundler, true);
         mailbox = new QuantumMailbox(hub);
 
         _launchToken();
-        staking = new QuantumStaking(IERC20(token));
-        hub.setUtility(token, address(staking));
+        hub.setUtility(token);
+        staking = QuantumStaking(payable(address(hub.staking())));
         collector.setBuybackPool(key);
 
         vm.deal(bundler, 10 ether);
     }
 
-    function _launchToken() internal {
+    function _forkBlock() internal view virtual returns (uint256) {
+        return FORK_BLOCK;
+    }
+
+    function _launchToken() internal virtual {
         address[] memory recipients = new address[](1);
         recipients[0] = address(collector);
         uint16[] memory shares = new uint16[](1);

@@ -2,9 +2,17 @@
  * Permissionless upkeep of the flywheel. Anyone can run it: the caller's key only pays gas.
  *   claimMontraFees → distribute → buyback (largest chunk within the impact bound) → canary.poke
  */
-import type { Address, Hex, PublicClient, WalletClient } from "viem";
+import { parseAbi, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 import { feeCollectorAbi } from "./abi.js";
 import { EXTERNAL } from "./addresses.js";
+
+const hookAbi = parseAbi(["function recipientOf(bytes32 poolId) view returns (address)"]);
+
+/** Whether the collector receives this pool's creator fees (only the pool's recipient can claim them). */
+export async function collectsCreatorFees(client: PublicClient, collector: Address, poolId: Hex): Promise<boolean> {
+  const r = await client.readContract({ address: EXTERNAL.montra.hook, abi: hookAbi, functionName: "recipientOf", args: [poolId] });
+  return r.toLowerCase() === collector.toLowerCase();
+}
 
 /** Largest buyback amount that currently fits the price-impact bound (simulated, halving). */
 export async function planBuyback(client: PublicClient, collector: Address, from: Address): Promise<bigint> {
@@ -48,10 +56,14 @@ export async function runKeeper(
     log.push(`${fn}: ${hash}`);
   };
   if (o.claim ?? true) {
-    try {
-      await send("claimMontraFees", [EXTERNAL.montra.hook, poolId]);
-    } catch (e) {
-      log.push(`claim skipped: ${(e as Error).message.split("\n")[0]}`);
+    if (!(await collectsCreatorFees(client, collector, poolId))) {
+      log.push("claim skipped: the pool's creator fees go to another recipient");
+    } else {
+      try {
+        await send("claimMontraFees", [EXTERNAL.montra.hook, poolId]);
+      } catch (e) {
+        log.push(`claim skipped: ${(e as Error).message.split("\n")[0]}`);
+      }
     }
   }
   const distributable = (await client.readContract({ address: collector, abi: feeCollectorAbi, functionName: "distributable" })) as bigint;

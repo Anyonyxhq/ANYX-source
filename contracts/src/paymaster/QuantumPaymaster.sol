@@ -8,8 +8,10 @@ import {QuantumHub} from "../hub/QuantumHub.sol";
 /// @notice Pays EntryPoint gas for genuine Quantum Accounts whose staked utility token puts them at tier 3,
 ///         up to a daily HYPE budget per account. Anyone can top up its EntryPoint deposit (the FeeCollector's
 ///         ops share is meant to fund it).
-///         Note: validation reads block.timestamp and the hub/staking, so this paymaster targets the project's
-///         own bundler/relayer rather than the public ERC-7562 mempool.
+///         Note: validation reads block.timestamp, the hub/staking and tx.origin, so this paymaster serves only the
+///         bundlers the admin lists (the project's relayer), not the public ERC-7562 mempool. That is also what
+///         stops a sponsored account from bundling its own ops: a self-bundler keeps whatever the EntryPoint pays
+///         the beneficiary beyond the gas it really used (preVerificationGas, the penalty on unused gas).
 contract QuantumPaymaster is IPaymaster {
     IEntryPoint public immutable entryPoint;
     QuantumHub public immutable hub;
@@ -22,7 +24,7 @@ contract QuantumPaymaster is IPaymaster {
     // bundles its own ops could turn those into a payout to itself, so sponsored ops must be plainly priced:
     // no priority fee (Elysium's sequencer does not take one anyway) and bounded gas limits.
     uint256 public maxPriorityFeePerGas = 0;
-    uint256 public maxPreVerificationGas = 300_000;
+    uint256 public maxPreVerificationGas = 160_000; // the SDK sends 150k; a bundle's real overhead is about 80k
     uint256 public maxOpGas = 4_000_000; // all gas limits of the op together, the paymaster's own included
 
     uint256 public constant PRIORITY_FEE_CAP = 1 gwei;
@@ -31,6 +33,10 @@ contract QuantumPaymaster is IPaymaster {
 
     event BudgetSet(uint256 dailyBudget);
     event LimitsSet(uint256 maxPriorityFeePerGas, uint256 maxPreVerificationGas, uint256 maxOpGas);
+    event BundlerSet(address indexed bundler, bool allowed);
+
+    /// Bundlers whose bundles may be sponsored (checked as tx.origin).
+    mapping(address => bool) public bundlers;
     event Sponsored(address indexed account, uint256 actualGasCost);
 
     error NotEntryPoint();
@@ -39,6 +45,7 @@ contract QuantumPaymaster is IPaymaster {
     error OverBudget();
     error PriorityFeeTooHigh();
     error GasTooHigh();
+    error NotBundler();
 
     constructor(IEntryPoint entryPoint_, QuantumHub hub_) {
         entryPoint = entryPoint_;
@@ -70,6 +77,7 @@ contract QuantumPaymaster is IPaymaster {
         returns (bytes memory context, uint256 validationData)
     {
         address sender = userOp.sender;
+        if (!bundlers[tx.origin]) revert NotBundler();
         if (!eligible(sender)) revert NotEligible();
         if (uint256(userOp.gasFees) >> 128 > maxPriorityFeePerGas) revert PriorityFeeTooHigh();
         if (userOp.preVerificationGas > maxPreVerificationGas) revert GasTooHigh();
@@ -136,7 +144,21 @@ contract QuantumPaymaster is IPaymaster {
         entryPoint.withdrawTo(payable(hub.feeCollector()), amount);
     }
 
+    function setBundler(address bundler, bool allowed) external onlyAdmin {
+        bundlers[bundler] = allowed;
+        emit BundlerSet(bundler, allowed);
+    }
+
     function addStake(uint32 unstakeDelaySec) external payable onlyAdmin {
         entryPoint.addStake{value: msg.value}(unstakeDelaySec);
+    }
+
+    /// @notice Starts the EntryPoint's unstake delay. After it, `withdrawStake` returns the stake to the FeeCollector.
+    function unlockStake() external onlyAdmin {
+        entryPoint.unlockStake();
+    }
+
+    function withdrawStake() external onlyAdmin {
+        entryPoint.withdrawStake(payable(hub.feeCollector()));
     }
 }

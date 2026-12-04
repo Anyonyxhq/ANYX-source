@@ -14,7 +14,7 @@ export function StakePanel() {
   const [unstakeAmt, setUnstakeAmt] = useState("");
   const staking = data.staking;
   const token = data.token;
-  if (!staking || !token) return <TokenSoon>Staking {BRAND.tickerTag} for tiers and HYPE yield opens at launch.</TokenSoon>;
+  if (!staking || !token) return <TokenSoon>Staking {BRAND.tickerTag} for tiers and HYPE yield opens when staking is switched on.</TokenSoon>;
 
   const s = parseAmount(stakeAmt);
   const u = parseAmount(unstakeAmt);

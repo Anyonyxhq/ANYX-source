@@ -10,6 +10,7 @@ import { DEPLOYMENT } from "../config";
 import { reducedMotion } from "../motion/motion";
 import { CountUp, Split, useInView, useReveals } from "../motion/reveal";
 import { AddressCheck } from "../components/AddressCheck";
+import { CopyButton } from "../components/ui";
 import { Interference } from "../landing/Interference";
 import { AttackDemo, LiveBar, SignDemo, TokenTable } from "../landing/Demos";
 import "../landing/landing.css";
@@ -695,12 +696,17 @@ export function Home() {
                 Check my wallet
               </a>
             </div>
-            <a className="hx-token hero-in" href="/docs/token" style={{ "--d": "1000ms" } as CSSProperties}>
+            <div className="hx-token hero-in" style={{ "--d": "1000ms" } as CSSProperties}>
               <b>{BRAND.tickerTag}</b>
-              <span>Launching on {BRAND.launchpad.name}</span>
-              <span className="hx-token-ca">Contract address published at launch</span>
-              <span aria-hidden="true">→</span>
-            </a>
+              <a href={BRAND.token.trade} target="_blank" rel="noreferrer">
+                Trade on {BRAND.launchpad.name} <span aria-hidden="true">↗</span>
+              </a>
+              <span className="hx-token-ca">
+                <span className="sr-only">Official contract address: </span>
+                {BRAND.token.address}
+              </span>
+              <CopyButton value={BRAND.token.address} label="Copy CA" />
+            </div>
           </div>
           <div className="hx-demo hero-in" style={{ "--d": "500ms" } as CSSProperties}>
             <SignDemo />
@@ -1019,7 +1025,7 @@ export function Home() {
             </div>
             <p className="tok-lede">
               Stake it from inside the account: each tier cuts fees and unlocks more. Stakers share 30% of protocol fees in HYPE, and 50%
-              of fees buy {BRAND.tickerTag} back and burn it. It launches on {BRAND.launchpad.name}; until then everything else works
+              of fees buy {BRAND.tickerTag} back and burn it. It trades on {BRAND.launchpad.name}, paired with HYPE; the account works fully
               without it.
             </p>
           </div>
