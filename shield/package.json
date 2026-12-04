@@ -9,6 +9,7 @@
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "gen:solidity": "tsx scripts/gen-solidity.ts",
+    "gen:pool": "tsx scripts/gen-pool-vectors.ts",
     "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {

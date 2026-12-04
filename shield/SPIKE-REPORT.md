@@ -44,8 +44,39 @@ fixed selector columns in the verifier instead of opening them, and the Yul opti
 Tests: `npm test` in `shield/` 25/25, including multiproof tampering; `FOUNDRY_PROFILE=shield forge test` 5/5,
 including a missing, an extra and a forged sibling.
 
-Still to do in Phase 1: the pool contract (nullifiers, root history, deposit and withdraw, native HYPE first) with
-Foundry tests, ML-KEM note encryption and a note scanner, the relayer flow and the UI.
+### The pool contract (`contracts/src/shield/ShieldPool.sol`)
+
+One call, `transact(Transaction, proof)`, covers deposit (msg.value), private transfer and withdrawal, native HYPE
+only for now.
+
+| The pool | How |
+|---|---|
+| Tree | Stores only `root` and `nextIndex`. The proof carries the new root, so the pool never hashes. The starting root is the empty depth-24 tree, fixed in the code, never a constructor argument: a planted root could hold notes nobody paid for. |
+| Ordering | A proof is valid only on the exact current root and `idx == nextIndex`. Two transactions built on one root cannot both land; the second is proven again. |
+| Nullifiers | Both recorded after the proof verifies; equal nullifiers in one transaction and any already spent are rejected. |
+| Amounts | The pool computes the deposit from msg.value and the withdrawal and fee limbs itself (whole gwei, < 2^56 units). |
+| Binding | `extra = keccak256(abi.encode(chainid, pool, recipient, relayer, fee, keccak(memo1), keccak(memo2)))`. A relayer cannot redirect the funds, change its fee, or swap the encrypted memos. |
+| Memos | Emitted with each commitment (`Commitment(index, cm, memo)`), at most 2 KiB each. |
+| Rails | Deposit cap per transaction and a cap on the pool balance. The guardian can only change the caps or give up the role; withdrawals and transfers never depend on it. Reentrancy guard on `transact`. |
+
+Cost: **≈ 8.33M execution gas per transaction** (the pool adds ≈ 0.1M to the verifier), plus calldata for the
+≈ 77–80 KB proof and the memos.
+
+Tests (`FOUNDRY_PROFILE=shield forge test`, 20 for the pool) run on a real sequence proven in TypeScript
+(`npm run gen:pool`): deposit 10 HYPE → private transfer of 4 HYPE with a relayer fee → withdrawal of 3.5 HYPE, with
+the pool left holding exactly the unspent notes; a valid proof on the current root that spends a note again
+(rejected by the nullifier set); stale and future roots; every bound field changed one at a time (relayer, fee,
+memos, commitments, new root, nullifiers, a deposit or withdrawal smuggled in, chain, another pool); tampered
+proofs; amounts that are not whole gwei; caps; guardian rights; and a recipient that re-enters on withdrawal.
+
+Known limits to settle before real value:
+- Anyone can submit a zero-value transaction to move the root, forcing pending proofs to be redone. It costs the
+  spammer the full gas of a transaction each time; a relayer queue that proves on the latest root absorbs it.
+- A sender can create two notes with the same commitment for one recipient, and only one can be spent. The note
+  scanner must treat a repeated commitment as a single note.
+
+Still to do in Phase 1: ML-KEM note encryption and a note scanner, the relayer flow and the UI, then an independent
+review before any deployment.
 
 ---
 
