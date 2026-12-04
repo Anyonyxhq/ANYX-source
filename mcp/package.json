@@ -1,0 +1,28 @@
+{
+  "name": "@quantum-elysium/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP server: lets AI agents use a Quantum Account on Elysium through a limited PQ session key",
+  "engines": { "node": ">=22" },
+  "bin": { "quantum-elysium-mcp": "src/server.ts" },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "setup-session": "tsx scripts/setup-session.ts",
+    "test:fork": "tsx test/e2e-fork.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@noble/hashes": "^2.4.0",
+    "@noble/post-quantum": "^0.7.1",
+    "@scure/bip39": "^2.4.0",
+    "tsx": "^4.23.15",
+    "viem": "2.58.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

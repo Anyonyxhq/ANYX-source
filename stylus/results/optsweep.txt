@@ -1,0 +1,24 @@
+OswOz out/mldsa44.opt.wasm     raw   25681 B   brotli-11   10069 B
+OswOz out/mldsa65.opt.wasm     raw   25720 B   brotli-11   10162 B
+OswOz mldsa44 0xc2c0c3398915a2d2e9c33c186abfef3192ee25e8 2026-12-03T15:16:08.949Z INFO [stylus_tools::core::check] contract size: 10.1 KB (10062 bytes)
+OswOz mldsa65 0xce5303b8e8bfca9d1857976f300fb29928522c6f 2026-12-03T15:16:09.654Z INFO [stylus_tools::core::check] contract size: 10.1 KB (10125 bytes)
+OswO3 out/mldsa44.opt.wasm     raw   28082 B   brotli-11   10196 B
+OswO3 out/mldsa65.opt.wasm     raw   28084 B   brotli-11   10261 B
+OswO3 mldsa44 0x1d55838a9ec169488d360783d65e6cd985007b72 2026-12-03T15:16:13.074Z INFO [stylus_tools::core::check] contract size: 10.2 KB (10196 bytes)
+OswO3 mldsa65 0xd9bf5428c4a93aa2dedd0161f299071b9d1fec0a 2026-12-03T15:16:13.697Z INFO [stylus_tools::core::check] contract size: 10.3 KB (10265 bytes)
+O2wOz out/mldsa44.opt.wasm     raw   30507 B   brotli-11    9074 B
+O2wOz out/mldsa65.opt.wasm     raw   29258 B   brotli-11    9023 B
+O2wOz mldsa44 0x33fa6ca777cc0ca84d39e5f4fef5e0e1bd87a68d 2026-12-03T15:16:21.202Z INFO [stylus_tools::core::check] contract size: 9.1 KB (9069 bytes)
+O2wOz mldsa65 0x5f9f988ce4d2dcdcf57790548682728baaea8943 2026-12-03T15:16:21.742Z INFO [stylus_tools::core::check] contract size: 9.1 KB (9056 bytes)
+O2wO3 out/mldsa44.opt.wasm     raw   31885 B   brotli-11    9092 B
+O2wO3 out/mldsa65.opt.wasm     raw   30677 B   brotli-11    9055 B
+O2wO3 mldsa44 0x11673b5ef84c5e30898246fbf5499a6080ce50ca 2026-12-03T15:16:24.901Z INFO [stylus_tools::core::check] contract size: 9.1 KB (9106 bytes)
+O2wO3 mldsa65 0x3d76278b12ed405618ab335b64979a3c91445efa 2026-12-03T15:16:25.485Z INFO [stylus_tools::core::check] contract size: 9.1 KB (9120 bytes)
+O3wOz out/mldsa44.opt.wasm     raw   37429 B   brotli-11   10049 B
+O3wOz out/mldsa65.opt.wasm     raw   41005 B   brotli-11   10504 B
+O3wOz mldsa44 0xd01207dd6eb9359f7572f658de0cb4ec98858da5 2026-12-03T15:16:33.677Z INFO [stylus_tools::core::check] contract size: 10.0 KB (10028 bytes)
+O3wOz mldsa65 0xfb8c3906979fa82ed9e9e18c3ee21995761a13e7 2026-12-03T15:16:34.269Z INFO [stylus_tools::core::check] contract size: 10.5 KB (10521 bytes)
+O3wO3 out/mldsa44.opt.wasm     raw   38827 B   brotli-11    9994 B
+O3wO3 out/mldsa65.opt.wasm     raw   42405 B   brotli-11   10448 B
+O3wO3 mldsa44 0x4de74f7b2a30a1ee39b374f6f11859c334234a79 2026-12-03T15:16:38.011Z INFO [stylus_tools::core::check] contract size: 10.0 KB (9961 bytes)
+O3wO3 mldsa65 0xb51b7639e37150c8924d1ee35bd3f338c8c9f89c 2026-12-03T15:16:38.640Z INFO [stylus_tools::core::check] contract size: 10.5 KB (10491 bytes)

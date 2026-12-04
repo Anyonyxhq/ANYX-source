@@ -1,0 +1,30 @@
+stack size: 262144 bytes
+out/mldsa44.wasm         raw   45159 B   brotli-11   10624 B
+out/mldsa44.opt.wasm     raw   37429 B   brotli-11   10049 B
+out/mldsa65.wasm         raw   49548 B   brotli-11   11122 B
+out/mldsa65.opt.wasm     raw   41005 B   brotli-11   10504 B
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+out/fndsa512.wasm        raw   18850 B   brotli-11    9687 B
+out/fndsa512.opt.wasm    raw   15961 B   brotli-11    9060 B
+FINAL mldsa-verifier/out/mldsa44.opt.wasm activation_gas= error: cargo metadata error: `cargo metadata` exited with an error: error: could not find `Cargo.toml` in `/work` or any parent directory
+FINAL mldsa-verifier/out/mldsa65.opt.wasm activation_gas= error: cargo metadata error: `cargo metadata` exited with an error: error: could not find `Cargo.toml` in `/work` or any parent directory
+FINAL falcon-verifier/out/fndsa512.opt.wasm activation_gas= error: cargo metadata error: `cargo metadata` exited with an error: error: could not find `Cargo.toml` in `/work` or any parent directory
+ddbfeab56ff09b6aae413c39eee9c478a555e573851360fbaffce3b302f8ded1  mldsa-verifier/out/mldsa44.opt.wasm
+43661a2e9e18fd5a9aaaaa96d984831f62376755b05e97689451aa7d947ba1ad  mldsa-verifier/out/mldsa65.opt.wasm
+f5808a3735a5538d2d3930dd754d4381a59856272370eb483cd22d9f217216a6  falcon-verifier/out/fndsa512.opt.wasm
+FINAL mldsa-verifier/out/mldsa44.opt.wasm contract size: 10.0 KB (10028 bytes) activation_gas=
+2026-12-03T15:23:13.944Z INFO  [stylus_tools::core::deployment] deployed code at address: 0x2c3d95da9045d3825d3b9d17d57ba18157b08ffa
+wasm already activated!
+FINAL mldsa-verifier/out/mldsa65.opt.wasm contract size: 10.5 KB (10521 bytes) activation_gas=
+2026-12-03T15:23:14.196Z INFO  [stylus_tools::core::deployment] deployed code at address: 0x0702aa6ec5fbc66a4ccddaaa9b29cb667f6528e3
+wasm already activated!
+FINAL falcon-verifier/out/fndsa512.opt.wasm contract size: 9.1 KB (9069 bytes) activated contract 0x726da98ea36289aa08efcf638154dfa82f9fdeb6 activation_gas=2292566
+2026-12-03T15:23:14.450Z INFO  [stylus_tools::core::deployment] deployed code at address: 0x726da98ea36289aa08efcf638154dfa82f9fdeb6
+out/mldsa44.opt.wasm     raw   37429 B   brotli-11   10062 B
+out/mldsa65.opt.wasm     raw   41005 B   brotli-11   10523 B
+1
+14267dbe9360d218af513c3e8ddee0ab64ff6d49832ff4cce6d0a6c8fd45c3a7  out/mldsa44.opt.wasm
+b2a1c62d30b84b33bc9ae2c5e5ed68f582905967f246a62c00fccf31401c8baa  out/mldsa65.opt.wasm
+FINAL2 mldsa44 contract size: 10.1 KB (10061 bytes) 0x7238563348c5c9783d8dee0231a0cb1b170d9d41 activation_gas=2924526 deploy_gas=2228673
+FINAL2 mldsa65 contract size: 10.5 KB (10517 bytes) 0x020eb43771854640c59109008b32dcfccd5df069 activation_gas=3004370 deploy_gas=2327359

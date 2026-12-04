@@ -1,0 +1,22 @@
+{
+  "name": "@quantum-elysium/shield",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Post-quantum shielded pool: hash-based STARK prover/verifier (BabyBear, Poseidon2, keccak commitments).",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "gen:solidity": "tsx scripts/gen-solidity.ts",
+    "bench": "tsx scripts/bench.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

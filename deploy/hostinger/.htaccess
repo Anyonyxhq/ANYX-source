@@ -1,0 +1,43 @@
+# Quantum Elysium — static SPA on Hostinger (Apache/LiteSpeed)
+Options -Indexes
+RewriteEngine On
+
+# Force HTTPS
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Prerendered routes: /scanner is served from scanner/index.html without a trailing-slash redirect
+DirectorySlash Off
+RewriteCond %{REQUEST_FILENAME}/index.html -f
+RewriteRule ^(.+?)/?$ $1/index.html [L]
+
+# SPA fallback: unknown paths go to index.html (client-side routing)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  # Workers + WASM-free crypto; RPC/relayer/Montra API are the only network peers.
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://rpc.elysium.kinetiq.xyz https://rpc.hyperliquid.xyz https://ethereum-rpc.publicnode.com https://arb1.arbitrum.io https://mainnet.base.org https://api.montramarkets.xyz https://relayer.anyonyx.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  # Hashed build assets are immutable; index.html must always revalidate.
+  <FilesMatch "\.(js|css|woff2?|svg|png|webp|ico)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType application/wasm .wasm
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml
+</IfModule>

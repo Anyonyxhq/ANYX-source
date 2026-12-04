@@ -1,0 +1,24 @@
+== https://rpc.elysium.kinetiq.xyz
+gasPrice 500500000
+l1BaseFeeEstimate 0
+pricesInWei 0 0 10003000000000 [1e13] 500000000 [5e8] 150000 [1.5e5] 500150000 [5.001e8]
+minGasPrice 500000000 [5e8]
+owners [0xce4Ceced412aA9359840C7D52bbD99827a5d42b9]
+error: unexpected argument 'gasLimit' found
+
+Usage: cast block [OPTIONS] [BLOCK]
+
+For more information, try '--help'.
+blockGasLimit
+== http://qe-spike-nitro:8547
+gasPrice 100000000
+l1BaseFeeEstimate 50000000000 [5e10]
+pricesInWei 112000000000000 [1.12e14] 800000000000 [8e11] 2000000000000 [2e12] 100000000 [1e8] 0 100000000 [1e8]
+minGasPrice 100000000 [1e8]
+owners [0x0000000000000000000000000000000000000000, 0x3f1Eae7D46d88F08fc2F8ed27FCb2AB183EB2d0E]
+error: unexpected argument 'gasLimit' found
+
+Usage: cast block [OPTIONS] [BLOCK]
+
+For more information, try '--help'.
+blockGasLimit

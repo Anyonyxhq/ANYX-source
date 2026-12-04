@@ -1,0 +1,12 @@
+OswOz ml-dsa-44 pass 78 fail 0 estimateGas(valid) 735746 
+OswOz ml-dsa-65 pass 52 fail 0 estimateGas(valid) 1158292 
+OswO3 ml-dsa-44 pass 78 fail 0 estimateGas(valid) 575443 
+O2wOz ml-dsa-44 pass 78 fail 0 estimateGas(valid) 343442 
+O2wOz ml-dsa-65 pass 52 fail 0 estimateGas(valid) 516651 
+O2wO3 ml-dsa-44 pass 78 fail 0 estimateGas(valid) 342647 
+O3wOz ml-dsa-44 pass 78 fail 0 estimateGas(valid) 338348 
+O3wOz ml-dsa-65 pass 52 fail 0 estimateGas(valid) 508221 
+O3wO3 ml-dsa-44 pass 78 fail 0 estimateGas(valid) 337556 
+O3wO3 ml-dsa-65 pass 52 fail 0 estimateGas(valid) 506704 
+
+[exited with code 0]

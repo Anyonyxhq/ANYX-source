@@ -1,0 +1,40 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc = "0.8.28"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 10000
+via_ir = false
+# The shield verifier is generated Yul that only compiles under the `shield` profile (Yul optimizer off).
+skip = ["src/shield/**", "test/shield/**"]
+fs_permissions = [{ access = "read", path = "./test/vectors" }, { access = "read-write", path = "./deployments" }]
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+]
+
+[rpc_endpoints]
+elysium = "https://rpc.elysium.kinetiq.xyz"
+
+[fmt]
+line_length = 110
+
+[lint]
+lint_on_build = false
+
+# Post-quantum shielded pool (shield/). Its verifier is generated straight-line Yul: the Yul optimizer's
+# common-subexpression pass would keep hundreds of values alive on the stack, so it is off here; the
+# bytecode optimizer stays on. A separate profile keeps the settings of the deployed contracts unchanged.
+[profile.shield]
+src = "src/shield"
+test = "test/shield"
+out = "out-shield"
+skip = []
+cache_path = "cache-shield"
+# size over speed: at high runs the bytecode inliner copies the Fp4 helpers into every call site
+optimizer_runs = 1
+
+[profile.shield.optimizer_details]
+yul = false

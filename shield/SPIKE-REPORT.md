@@ -1,0 +1,175 @@
+# Spike: a fully post-quantum shielded pool on Elysium (own design, hash-based STARK)
+
+Date: 2026-12-04 · Scope: Phase 0 feasibility of a private pool whose proofs, commitments and ownership rest only on hash functions · Status: **spike code, not audited, nothing deployed**
+
+## TL;DR: go/no-go
+
+| Question | Answer |
+|---|---|
+| **Can the proof be verified on-chain?** | **GO.** A generated Solidity verifier accepts a real 2-in-2-out spend proof at tree depth 24 (16.7M notes). It rejects every tampered proof tried: 24 targeted byte flips, truncation, extension, 256 random bit flips, and wrong public inputs or bound data. |
+| **Gas per private transaction** | **≈ 5.9M gas**: 4.47M execution + 1.40M calldata (87,064-byte proof). At Elysium's 0.5 gwei that is **≈ 0.003 HYPE** per transfer or withdrawal. Elysium's block gas limit is 2^50, so size is not a blocker. |
+| **Can a wallet prove in the browser?** | **GO.** **≈ 2.8–4.9 s** in Chromium inside a Web Worker on this laptop, with a 35 KiB bundle and no WASM. Node: ≈ 2.2–3 s. |
+| **Post-quantum?** | **Yes by construction.** Every component is a hash: STARK (keccak256 Merkle + Fiat–Shamir), Poseidon2 for notes, keys, nullifiers and the note tree. There are no elliptic curves, no pairings and no trusted setup anywhere. Note encryption will use ML-KEM-768 (already in `sdk/`). |
+| **Is the circuit sound?** | The value-creation attacks we know of are tested and rejected (§4). One example is the "negative" limb p − δ: it balances modulo p with every hash honest, and only the 28-bit range check stops it. The test proves that the range check is what stops it. |
+| **Recommendation** | **GO to Phase 1** (pool contract, note encryption, relayer, UI), with two decisions first: the security level (§6.1) and an external audit before any real TVL. |
+
+Built from scratch, independently. No code, text, parameters or branding from any other privacy project was used.
+
+---
+
+## 1. What was built
+
+```text
+shield/
+  src/field.ts        BabyBear p = 15·2^27 + 1 and Fp4 = Fp[x]/(x^4 − 11); exact fast mul (Math.imul + rounded quotient)
+  src/ntt.ts          radix-2 NTT, coset LDE
+  src/hash.ts         keccak transcript (Fiat–Shamir), keccak Merkle trees, byte encodings
+  src/poseidon2.ts    Poseidon2, width 16, x^7, 4+23+4 rounds; constants derived from keccak (nothing up the sleeve)
+  src/stark/          AIR interface, constraint DAG (one source for prover, TS verifier and Solidity), prover + verifier,
+                      byte-exact proof (de)serialization
+  src/spend/          notes, keys, commitments, nullifiers, note tree; the 2-in-2-out spend AIR and its witness builder
+  src/solidity/       Solidity code generator (verifier core + AIR evaluators, auto-split for the 24 KiB limit)
+  scripts/            gen-solidity.ts (contracts + test vector), bench.ts, search-internal-diag.ts
+  bench/              browser (Web Worker) benchmark entry
+  test/               23 tests (field, NTT, Merkle, transcript, STARK, Poseidon2, spend circuit, attacks, Solidity math)
+contracts/
+  src/shield/         GENERATED: SpendVerifier.sol + SpendAirEval0..2.sol
+  test/shield/        Foundry tests against the TS-generated vector
+  foundry.toml        new profile `shield` (does not touch the settings of the deployed contracts)
+```
+
+## 2. Cryptographic design
+
+### 2.1 Notes
+
+| Object | Definition |
+|---|---|
+| spend key | `sk`: 8 random field elements (≈ 248 bits) |
+| owner key | `pk = H(sk ‖ 1, 0…)` |
+| commitment | `cm = H(H(pk ‖ ρ) ‖ v_lo, v_hi, token, 2, 0, 0, 0, 0)` |
+| nullifier | `nf = H(cm ‖ sk)` |
+| note tree | depth 24, `node = H(left ‖ right)`, empty leaf `0^8` |
+| value | units of 1 gwei, two **28-bit** limbs (max 2^56 − 1 units ≈ 7.2·10^7 HYPE per note) |
+
+`H` is the truncated Poseidon2 permutation (16 → 8 elements). Ownership is "knows `sk` with `H(sk) = pk`", which is a hash preimage, so no discrete log is involved.
+
+### 2.2 Spend statement (one circuit for deposit, transfer and withdrawal)
+
+Public inputs: `root`, `nf1`, `nf2`, `out1`, `out2`, `pin` (into the pool), `pout` (out of the pool, including fees), `token`, and 32 bytes of **extra data** bound into the transcript. The extra data is meant to hold a hash of recipient, relayer and fee, so a proof cannot be replayed with a different recipient.
+
+The prover shows, for 2 inputs and 2 outputs:
+- each real input note is in the tree under `root`, owned by `sk`, and has nullifier `nf_i`;
+- a dummy input (flag 0) must have value 0; its Merkle check is skipped;
+- each output commitment is well formed, and each output limb is < 2^28 (range check, bit-decomposed);
+- `Σ in + pin = Σ out + pout` **over the integers**. The limbs are 28 bits and the carry is bounded to [−3, 3], so no sum gets near p. The argument is in a comment in `spend/air.ts`.
+
+### 2.3 Proof system
+
+- Univariate STARK, DEEP-ALI + FRI (folding by 8), BabyBear with an Fp4 extension for challenges and the OOD point.
+- Trace 2048 × 44, 40 fixed columns, 192 constraints of degree ≤ 8. One vanishing polynomial `x^N − 1`, so row selection is done with fixed selector columns.
+- Parameters: blowup 16, 27 queries, 16 grinding bits → **124 bits conjectured** (ethSTARK-style bound).
+- The verifier is the TypeScript reference. The Solidity verifier mirrors it byte for byte: same transcript, same encodings. Two places compute the same values in a cheaper form, and tests pin them to the reference: the FRI fold uses three radix-2 folds, and the Fp4 inverse uses the norm.
+
+## 3. Results
+
+### 3.1 Tests
+
+| Suite | Result |
+|---|---|
+| TypeScript (`npm test` in `shield/`) | **23/23 pass**: field (10^6 random products against BigInt), NTT, Merkle, transcript, STARK end to end (toy AIR) with 12 proof-tampering mutations, spend circuit, attacks |
+| Solidity (`FOUNDRY_PROFILE=shield forge test`) | **4/4 pass**, including a 256-run fuzz of random bit flips |
+
+### 3.2 Prover (depth 24, N = 2048, LDE 2^15)
+
+| Where | Prove | Notes |
+|---|---|---|
+| Node 26, first run in a fresh process | 2.2–3.0 s (+ grinding, avg ≈ 0.2 s) | setup 0.5 s (fixed columns, cacheable); witness 5 ms; verify 15–50 ms |
+| Chromium (Web Worker) | **2.8–4.9 s** | bundle 35 KiB; the first run includes JIT warm-up |
+
+Two things found during benchmarking:
+- **A big speed-up:** `%` on doubles drops V8 into a slow path, so field multiplication now uses `Math.imul` with a rounded quotient. It is exact, tested against BigInt, and **2× faster overall**.
+- **Measurement caveat:** on this Windows laptop, repeated runs in one console process slow down 2–3×. Even a pure arithmetic loop slows down, so this is OS power throttling of a background process, not the code. Browser numbers come from fresh contexts.
+
+### 3.3 On-chain cost (Foundry; EVM opcode gas equals Nitro/Elysium's)
+
+| Item | Gas |
+|---|---|
+| Verifier execution | **4,471,939** |
+| … of which the AIR evaluators (3 contracts) | ≈ 607,000 |
+| … of which the 27 queries (Merkle, DEEP, FRI) | ≈ 3.4M (≈ 125k each) |
+| Calldata, 87,064-byte proof (16/4 gas per byte) | 1,395,464 |
+| **Total per transaction (+21k base)** | **≈ 5.89M ≈ 0.003 HYPE at 0.5 gwei** |
+
+Elysium today (`eth_getBlockByNumber`): block gas limit 2^50, base fee 0.5 gwei, L1 data fee 0 (see `stylus/SPIKE-REPORT.md`).
+
+Code sizes: SpendVerifier 5.2 KiB, evaluators 14.9 / 5.1 / 6.4 KiB, all well below the 24 KiB limit. The generator splits the constraints automatically when a circuit grows.
+
+## 4. Soundness checks done in the spike
+
+Each of these is a test:
+- Spending a note that is not in the tree, or a note owned by someone else: the witness builder refuses, and the constraints would reject it.
+- Forged traces, each caught by a constraint:
+  - inflated output commitment, wrong withdrawal amount, edited amount register, non-boolean range bit, wrong carry, broken running balance, wrong root, wrong nullifier;
+  - a cheating prover that skips its own checks cannot produce a low-degree composition.
+- **Value through the modulus:** outputs of 1,000 + δ and p − δ from a 1,000 input. With honest hashes and public inputs, the trace satisfies **every constraint except the range checks**. The full AIR rejects it, and the prover cannot complete a proof.
+- Proof binding: changing any public input or the extra data makes verification fail, both in TS and on-chain.
+
+## 5. What the pool contract must enforce (Phase 1)
+
+The circuit proves the statement. These checks belong to the contract:
+1. `pin` and `pout` limbs < 2^28, recomputed from `msg.value` / amounts by the contract, never taken from the caller.
+2. `nf1 ≠ nf2`, and both unseen, to block double spends. Dummy-input nullifiers are random and harmless to record.
+3. `root` must be a recent root of the contract's own tree (a root history window).
+4. `out1` and `out2` are appended to the tree **only** after a successful verify. Every leaf in the tree is then range-checked by construction; input notes rely on this.
+5. `extra = keccak(recipient, relayer, fee, chainid, pool address)`, recomputed by the contract.
+6. `token` checked against the asset actually moved.
+
+## 6. Open decisions and Phase 1 work
+
+### 6.1 Security level (decide before launch)
+
+- **Current setting:** 124 bits conjectured classical security. A generic quantum (Grover-type) search roughly halves query-based soundness, so against a quantum attacker this is about 62 bits.
+- **Notes and tree:**
+  - Poseidon2 with an 8-element digest gives ≈ 124-bit classical collision resistance, ≈ 82 bits quantum (BHT).
+  - keccak256 Merkle commitments give 128-bit classical collision resistance, ≈ 85 bits quantum.
+- **Proposed Phase 1 setting:** about 36 queries + 20 grinding bits (≈ 164 bits conjectured classical, ≈ 80 bits against quantum search). It costs about +33% in proof size and gas, ≈ 7.5M gas ≈ 0.004 HYPE. It is a one-line parameter change plus regeneration.
+
+### 6.2 Gas and proof-size optimizations (not needed to launch, all mechanical)
+
+- Turning the Yul optimizer on for the core verifier alone measured −14% (3.84M vs 4.45M). It needs the evaluators deployed separately and pinned by code hash.
+- Merkle multiproofs (shared upper path nodes between the 27 queries) save an estimated 25–30% of the proof.
+- The fixed-column opening is 17 KiB of the proof. Structured selectors could instead be evaluated by the verifier itself.
+- Prover: WASM or WebGPU, and parallel columns in workers. Today's JS is already usable.
+
+### 6.3 Phase 1 scope
+
+Pool contract work:
+- **Tree update (design decision).** A Poseidon2 permutation in Solidity costs tens of thousands of gas. Appending 2 leaves at depth 24 directly on-chain could therefore cost more than the verification. Two options:
+  - (a) the spend circuit also proves the new root after appending its two outputs at the next free index. The contract then only stores roots. This needs sequencing, because two transactions racing for the same index cannot both land.
+  - (b) outputs go into a cheap queue, and a batch proof inserts them periodically.
+
+  (a) is simpler and fits a relayer-submitted flow. Measure first, then decide.
+- nullifier set, root history;
+- deposit and withdraw.
+
+Off-chain and UI:
+- ML-KEM-768 note encryption to recipients (reuse `sdk/src/mlkem.ts`) and a note scanner;
+- relayer and paymaster integration;
+- a UI with in-worker proving.
+
+Compliance rails: deposit caps, an optional withdrawal delay, and viewing keys / receipts.
+
+Independent review of the circuit and verifier before any real value.
+
+## 7. Reproduce
+
+```bash
+cd shield
+npm test                              # 23 TS tests
+npx tsx scripts/bench.ts 24 1         # Node prover benchmark (trust run 0 of a fresh process)
+npx tsx scripts/gen-solidity.ts 24    # regenerate contracts + vector
+cd ../contracts
+FOUNDRY_PROFILE=shield forge test -vv # on-chain verifier tests and gas
+```
+
+Nothing was deployed. No wallet key was used. The only network access was public read-only `eth_*` calls to the Elysium RPC.

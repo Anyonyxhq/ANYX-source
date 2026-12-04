@@ -1,0 +1,57 @@
+{
+  "site": "https://anyonyx.com",
+  "name": "ANYONYX",
+  "image": "https://anyonyx.com/og.png",
+  "routes": {
+    "home": {
+      "path": "/",
+      "title": "ANYONYX: quantum-safe, private by design",
+      "description": "A quantum-safe smart account on Elysium. It signs with one-time hash keys instead of an elliptic-curve key, with sealed messages, sealed OTC deals and an on-chain Q-Day canary."
+    },
+    "account": {
+      "path": "/account",
+      "title": "Open a Quantum Account | ANYONYX",
+      "description": "Create a Quantum Account on Elysium from 24 words. No elliptic-curve key: every transaction is signed with a one-time hash-based key."
+    },
+    "scanner": {
+      "path": "/scanner",
+      "title": "Wallet exposure scanner | ANYONYX",
+      "description": "Check whether an address has revealed its public key on Elysium, HyperEVM, Ethereum, Arbitrum or Base, the key a quantum computer would need."
+    },
+    "index": {
+      "path": "/index",
+      "title": "Quantum exposure index for Montra tokens | ANYONYX",
+      "description": "How much of each Montra token's supply sits behind public keys that are already on-chain, updated every 30 minutes."
+    },
+    "canary": {
+      "path": "/canary",
+      "title": "Quantum Canary: an on-chain Q-Day alarm | ANYONYX",
+      "description": "HYPE held at an address whose key nobody has. If it ever moves, secp256k1 has been broken, and admin keys freeze on-chain."
+    },
+    "qday": {
+      "path": "/qday",
+      "title": "Q-Day clock: when could quantum computers break crypto keys? | ANYONYX",
+      "description": "Published expert estimates of when a quantum computer could break today's elliptic-curve keys, and the milestones to watch."
+    },
+    "flywheel": {
+      "path": "/flywheel",
+      "title": "Keyless treasury and $ANYX fee flow | ANYONYX",
+      "description": "Where $ANYX fees go, by fixed on-chain rules: stakers, the canary bounty, operations and capped buybacks."
+    },
+    "otc": {
+      "path": "/otc",
+      "title": "Sealed OTC on Elysium: crypto and tokenized stocks | ANYONYX",
+      "description": "Trade HYPE, crypto and tokenized stocks with one counterparty through on-chain escrow, with the price and buyer sealed until it fills."
+    },
+    "inherit": {
+      "path": "/inherit",
+      "title": "Claim an inheritance | ANYONYX",
+      "description": "For heirs of a Quantum Account: claim the account with the heir key once the owner's inactivity period has passed."
+    },
+    "docs": {
+      "path": "/docs",
+      "title": "Docs: how the Quantum Account works | ANYONYX",
+      "description": "How ANYONYX works: one-time hash signatures, key rotation, guardians, the Quantum Canary, $ANYX fees, limits and contract addresses."
+    }
+  }
+}

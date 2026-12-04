@@ -1,0 +1,5 @@
+[target.wasm32-unknown-unknown]
+# WASM shadow-stack size. The 1 MiB default is wasteful (Stylus charges per 64 KiB memory page in use);
+# 64 KiB is too small: ML-DSA verify traps (stack overflow into address 0). See SPIKE-REPORT.md for the sweep.
+# build.sh overrides this with STACK=<bytes> via RUSTFLAGS.
+rustflags = ["-C", "link-arg=-zstack-size=262144"]

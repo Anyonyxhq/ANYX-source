@@ -1,0 +1,32 @@
+node_modules/
+dist/
+.env
+.env.local
+contracts/out/
+contracts/cache/
+contracts/out-shield/
+contracts/cache-shield/
+contracts/broadcast/
+contracts/deployments/local-fork*.json
+contracts/deployments/mainnet-fork*.json
+contracts/deployments/fork-*.json
+*.log
+
+# indexer local output and working state
+indexer/out/
+indexer/state/
+
+# deploy bundles
+hostinger-upload.zip
+
+# build info
+*.tsbuildinfo
+
+# internal working notes and design explorations (kept local, not published)
+RISET-QUANTUM-UTILITY.md
+docs/LAUNCH-PLAYBOOK.md
+design/*
+!design/brand/
+design/brand/*
+!design/brand/anyonyx/
+contracts/deployments/v2-rehearsal*.json

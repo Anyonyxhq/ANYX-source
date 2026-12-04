@@ -1,0 +1,12 @@
+bench at 0x0a06014dfc702a475a4b3687d27cc3334c11cb7d
+be7c0001 n=0 gas=41199
+be7c0001 n=10 gas=50795
+be7c0001 n=100 gas=137608
+be7c0002 n=0 gas=41198
+be7c0002 n=10 gas=41413
+be7c0002 n=100 gas=43238
+ml-dsa-44 verify call cargo build check: 1
+0x2c3d95da9045d3825d3b9d17d57ba18157b08ffa initGas=16669 [1.666e4] 2729 footprintPages=5 version=3
+0x0702aa6ec5fbc66a4ccddaaa9b29cb667f6528e3 initGas=17133 [1.713e4] 2734 footprintPages=5 version=3
+0x726da98ea36289aa08efcf638154dfa82f9fdeb6 initGas=16180 [1.618e4] 5146 footprintPages=3 version=3
+QWOTS-equivalent check: none

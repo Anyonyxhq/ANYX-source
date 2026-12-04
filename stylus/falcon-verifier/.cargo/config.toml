@@ -1,0 +1,3 @@
+[target.wasm32-unknown-unknown]
+# WASM shadow-stack size. fn-dsa-vrfy keeps ~3 KiB of buffers on the stack; 128 KiB is plenty (3-page footprint).
+rustflags = ["-C", "link-arg=-zstack-size=131072"]

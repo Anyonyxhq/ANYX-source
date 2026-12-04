@@ -1,0 +1,217 @@
+{
+ "chainId": 412346,
+ "rpc": "http://127.0.0.1:18547",
+ "verifiers": {
+  "ml-dsa-44": "0x7238563348c5c9783d8dee0231a0cb1b170d9d41",
+  "ml-dsa-65": "0x020eb43771854640c59109008b32dcfccd5df069",
+  "fn-dsa-512": "0x726da98ea36289aa08efcf638154dfa82f9fdeb6"
+ },
+ "correctness": {
+  "ml-dsa-44": {
+   "pass": 93,
+   "fail": 0,
+   "acvpCases": 15,
+   "failures": []
+  },
+  "ml-dsa-65": {
+   "pass": 67,
+   "fail": 0,
+   "acvpCases": 15,
+   "failures": []
+  },
+  "fn-dsa-512": {
+   "pass": 12,
+   "fail": 0,
+   "acvpCases": 0,
+   "failures": []
+  }
+ },
+ "gas": {
+  "ml-dsa-44": {
+   "pkBytes": 1312,
+   "sigBytes": 2420,
+   "calldataBytes": 4068,
+   "calldataGas16_4": 61296,
+   "baselineSameCalldataToEOA": {
+    "hash": "0x976c2647e3ba2cf5c547f68ded6df50fe907329d712a02ee8301283befb4a1e8",
+    "status": "0x1",
+    "gasUsed": 82296,
+    "gasUsedForL1": 0
+   },
+   "directValid": {
+    "hash": "0xe9a98249c83d6a66019217d298106730fe129d574368d0589969fb43f4492354",
+    "status": "0x1",
+    "gasUsed": 334846,
+    "gasUsedForL1": 0
+   },
+   "directTamperedCtilde": {
+    "hash": "0x1b2d6d33f6fdc72af6fb915d469ef69551869811a4fad76bf463a6d8d785d0c2",
+    "status": "0x1",
+    "gasUsed": 334820,
+    "gasUsedForL1": 0
+   },
+   "directAllZeroSig": {
+    "hash": "0xe4ac4142d17b200ad9a673c18fde3b9a0c2fa2be32e6d77cb8bcee1f1e0559b6",
+    "status": "0x1",
+    "gasUsed": 77427,
+    "gasUsedForL1": 0
+   },
+   "estimateGasDirect": 338671,
+   "solidityMeasure": {
+    "hash": "0xbf61d7af6bc765d1e1c15019a1a4257d7d5bbc6ff112769f0d3da86a4b5733a6",
+    "status": "0x1",
+    "gasUsed": 343055,
+    "gasUsedForL1": 0,
+    "innerStaticcallGas": 258096,
+    "ok": true
+   },
+   "solidityMeasure2": {
+    "gasUsed": 343055,
+    "innerStaticcallGas": 258096
+   },
+   "accountSketch": {
+    "validateA": {
+     "gasUsed": 323552,
+     "gasUsedForL1": 0,
+     "innerGas": 261420,
+     "ok": true
+    },
+    "validateB": {
+     "gasUsed": 342551,
+     "gasUsedForL1": 0,
+     "innerGas": 259569,
+     "ok": true
+    },
+    "validateA_tampered": {
+     "gasUsed": 323526,
+     "innerGas": 261394,
+     "ok": false
+    }
+   }
+  },
+  "ml-dsa-65": {
+   "pkBytes": 1952,
+   "sigBytes": 3309,
+   "calldataBytes": 5604,
+   "calldataGas16_4": 85884,
+   "baselineSameCalldataToEOA": {
+    "hash": "0xd6d1462b54f3225d0f5b93cdf82042ff92dfef5afa92e150398badd883d1ebb9",
+    "status": "0x1",
+    "gasUsed": 106884,
+    "gasUsedForL1": 0
+   },
+   "directValid": {
+    "hash": "0xa6c19afe779dfda29ef36188c11f821034db279a1bf2907bf9c5bd8882daab0a",
+    "status": "0x1",
+    "gasUsed": 503443,
+    "gasUsedForL1": 0
+   },
+   "directTamperedCtilde": {
+    "hash": "0x468ae0179679ecf50392caa0ef05c22351445ba4677aeee71be5a3b89a4a4798",
+    "status": "0x1",
+    "gasUsed": 503385,
+    "gasUsedForL1": 0
+   },
+   "directAllZeroSig": {
+    "hash": "0xbc9b39046681cc82e4db52ec8bb3344cba84db5e8fcbaac5358a815e9284ac0e",
+    "status": "0x1",
+    "gasUsed": 92751,
+    "gasUsedForL1": 0
+   },
+   "estimateGasDirect": 508606,
+   "solidityMeasure": {
+    "hash": "0xb7464133b09fec927520fc8ff4383c861df780fb4323470debcb17c87afe9f0c",
+    "status": "0x1",
+    "gasUsed": 512343,
+    "gasUsedForL1": 0,
+    "innerStaticcallGas": 402796,
+    "ok": true
+   },
+   "solidityMeasure2": {
+    "gasUsed": 512343,
+    "innerStaticcallGas": 402796
+   },
+   "accountSketch": {
+    "validateA": {
+     "gasUsed": 482806,
+     "gasUsedForL1": 0,
+     "innerGas": 406350,
+     "ok": true
+    },
+    "validateB": {
+     "gasUsed": 512177,
+     "gasUsedForL1": 0,
+     "innerGas": 404619,
+     "ok": true
+    },
+    "validateA_tampered": {
+     "gasUsed": 482748,
+     "innerGas": 406292,
+     "ok": false
+    }
+   }
+  },
+  "fn-dsa-512": {
+   "pkBytes": 897,
+   "sigBytes": 666,
+   "calldataBytes": 1924,
+   "calldataGas16_4": 27064,
+   "baselineSameCalldataToEOA": {
+    "hash": "0xf1cb8b13cacb6f6f12c0e538ba96cf0a2fcddae5cfbb3f301ebb4064f046ed9a",
+    "status": "0x1",
+    "gasUsed": 48064,
+    "gasUsedForL1": 0
+   },
+   "directValid": {
+    "hash": "0x447dc105a32b139c0b08c205e624e2597ba118c5916e6674a9d4a2f6c6c47956",
+    "status": "0x1",
+    "gasUsed": 90339,
+    "gasUsedForL1": 0
+   },
+   "directTamperedCtilde": {
+    "hash": "0x24ee93e79f3ca52dfc5c2ba9ddec507a079ed2fa120755d3a95687d148f8a90c",
+    "status": "0x1",
+    "gasUsed": 90338,
+    "gasUsedForL1": 0
+   },
+   "estimateGasDirect": 91280,
+   "solidityMeasure": {
+    "hash": "0x713dea9654b43207bd4a330e7f785fa5cc7b52b98dfca7a7a45965441861e549",
+    "status": "0x1",
+    "gasUsed": 97642,
+    "gasUsedForL1": 0,
+    "innerStaticcallGas": 46915,
+    "ok": true
+   },
+   "solidityMeasure2": {
+    "gasUsed": 97642,
+    "innerStaticcallGas": 46915
+   },
+   "accountSketch": {
+    "validateA": {
+     "gasUsed": 84515,
+     "gasUsedForL1": 0,
+     "innerGas": 50099,
+     "ok": true
+    },
+    "validateB": {
+     "gasUsed": 96786,
+     "gasUsedForL1": 0,
+     "innerGas": 48176,
+     "ok": true
+    },
+    "validateA_tampered": {
+     "gasUsed": 84514,
+     "innerGas": 50098,
+     "ok": false
+    }
+   }
+  },
+  "qwots": {
+   "bodyBytes": 2464,
+   "txGasUsed": 158661,
+   "innerVerifyGas": 94307,
+   "ok": true
+  }
+ }
+}

@@ -1,0 +1,272 @@
+{
+  "rpc": "http://127.0.0.1:8553",
+  "account": "0xAF937c00278c6A37938129bc79B0F96D47beDf03",
+  "token": "0x178aF726dABb41EC50C7A46C787F648De986D9D3",
+  "results": [
+    {
+      "name": "owner: deploy account + buy 5 HYPE of token",
+      "pass": true,
+      "tx": "0xb4b6bf9c20f94778688a126061ee994e2a0c0c6ba887cb50f1dcf80f8da7d93e",
+      "gasCostHype": "0.000002720257064168"
+    },
+    {
+      "name": "owner: stake 99456259.247376167174412104 tokens",
+      "pass": true,
+      "tx": "0xb2e0770e7ae848e70db670510150bd63973d5e64b98b443bc00d16c9e7c4eca8",
+      "gasCostHype": "0.00000142697824068"
+    },
+    {
+      "name": "account reaches tier >= 2",
+      "pass": true,
+      "tier": 3,
+      "staked": "99456259.247376167174412104"
+    },
+    {
+      "name": "setup-session: addSession A via owner PQ op",
+      "pass": true,
+      "tx": "0xee805d40500d26bd1fc6906d40e04ab0c65bd65a8ae2ca6fe753dadede8144f4",
+      "sessionRoot": "0xf75832423238393fad21c9d60fea1f75cbbc1fa4aea7ac49c93550f75e8cedc1",
+      "targets": [
+        "0x000000000000000000000000000000000000bEEF",
+        "0x178aF726dABb41EC50C7A46C787F648De986D9D3",
+        "0xc6E9a8E1a99023B67067B8A3605403b8d7B3A157"
+      ],
+      "validUntil": "2026-12-10T16:41:26.000Z"
+    },
+    {
+      "name": "setup-session never prints the owner or session phrase",
+      "pass": true
+    },
+    {
+      "name": "setup-session: addSession B (router only, 300 s)",
+      "pass": true,
+      "tx": "0xb3d15387cd608ef5e736cb4bbdca0c3ebe9ccaa66886290e41766649c7f24204",
+      "validUntil": "2026-12-03T16:46:30.000Z"
+    },
+    {
+      "name": "tools listed",
+      "pass": true,
+      "tools": [
+        "canary_status",
+        "exposure_check",
+        "token_info",
+        "token_quote",
+        "token_holders",
+        "account_info",
+        "flywheel_stats",
+        "relayer_health",
+        "server_config",
+        "session_status",
+        "send_hype",
+        "buy_token",
+        "sell_token",
+        "confirm_action"
+      ]
+    },
+    {
+      "name": "canary_status",
+      "pass": true,
+      "qDay": false,
+      "bountyHype": "0.3",
+      "floorHype": "0"
+    },
+    {
+      "name": "exposure_check (deployer EOA)",
+      "pass": true,
+      "verdict": "exposed"
+    },
+    {
+      "name": "account_info",
+      "pass": true,
+      "tier": 3,
+      "sessions": 2,
+      "masterKeysLeft": "1020 of 1024 (assumes the default tree height 10; rotate before it runs out)"
+    },
+    {
+      "name": "flywheel_stats",
+      "pass": true,
+      "totalMontraClaimedHype": "0",
+      "staking": {
+        "totalStakedTokens": "99456259.247376167174412104",
+        "totalRewardsHype": "0"
+      }
+    },
+    {
+      "name": "token_info (fork token, not in Montra API)",
+      "pass": true,
+      "symbol": "RHRSL",
+      "onchainSpot": "17863442.7101326111046186 RHRSL per HYPE (quoted on 0.01 HYPE, after fees)",
+      "listed": false
+    },
+    {
+      "name": "token_quote buy",
+      "pass": true,
+      "amountOut": "4444157.271504998888176704 RHRSL"
+    },
+    {
+      "name": "token_holders (a live Montra token, API read)",
+      "pass": true,
+      "count": 3
+    },
+    {
+      "name": "relayer_health (GET only)",
+      "pass": true,
+      "chainId": 99901
+    },
+    {
+      "name": "session_status",
+      "pass": true,
+      "onchain": {
+        "maxValuePerCallHype": "0.5",
+        "maxTotalValueHype": "2",
+        "spentHype": "0",
+        "remainingHype": "2"
+      },
+      "effectiveCap": "0.3",
+      "keysLeft": 1024
+    },
+    {
+      "name": "send_hype returns a preview + confirmationId",
+      "pass": true,
+      "preview": [
+        {
+          "target": "0x000000000000000000000000000000000000bEEF",
+          "valueHype": "0.1",
+          "description": "send 0.1 HYPE to 0x000000000000000000000000000000000000bEEF"
+        }
+      ]
+    },
+    {
+      "name": "send_hype confirmed: 0.1 HYPE arrives",
+      "pass": true,
+      "tx": "0x65e37c0dd7fb91d4f52f3a8a0fa8eff4adb99fcb155ca41a0f0bbb3e2cca5048",
+      "userOpHash": "0xfa4617362ac3f92862edb65bebafd0c32e82dee6dee4754766f8b81ab9224f3a",
+      "success": true,
+      "gasCostHype": "0.000000750544189024",
+      "leaf": 0,
+      "sessionRemainingHype": "1.898545413765152836"
+    },
+    {
+      "name": "a confirmationId is single-use",
+      "pass": true,
+      "error": "unknown or already used confirmationId"
+    },
+    {
+      "name": "buy_token dryRun returns only a preview",
+      "pass": true,
+      "expectedOut": "4444157.271504998888176704",
+      "minOut": "4399715.698789948899294936"
+    },
+    {
+      "name": "buy_token 0.25 HYPE",
+      "pass": true,
+      "tx": "0x51a08d41dc3a27b97d3f1dbf390feff5935938f4a3e44c590fcc90d03b5a1310",
+      "userOpHash": "0xca82918ce28999e895eefeef11079c41ec77e2edef3e46eda5aa91262e2a6e08",
+      "received": "4444157.271504998888176704",
+      "minOut": "4355274.126074898910413169",
+      "gasCostHype": "0.000000846824752281",
+      "leaf": 1
+    },
+    {
+      "name": "sell_token (approve + swap batch)",
+      "pass": true,
+      "tx": "0xcd1ecfd54373b8a12a856c36d1289e1b094868370583537b9cdefd3e01cac997",
+      "userOpHash": "0x046eaa705cbb454af5e73dbb2e52ca04fc0a3d417b01042a2df99b7e70a7144b",
+      "sold": "2222078.635752499444088352",
+      "expectedOutHype": "0.120354638177127536",
+      "netHypeChange": "0.120354638177127536",
+      "leftoverAllowance": "0",
+      "leaf": 2
+    },
+    {
+      "name": "local refusal: 0.4 HYPE > local cap 0.3 (on-chain cap 0.5)",
+      "pass": true,
+      "error": "refused by guardrail: value 0.4 HYPE exceeds the per-call cap 0.3 HYPE (on-chain 0.5)"
+    },
+    {
+      "name": "local refusal: 0.6 HYPE > on-chain cap",
+      "pass": true,
+      "error": "refused by guardrail: value 0.6 HYPE exceeds the per-call cap 0.3 HYPE (on-chain 0.5)"
+    },
+    {
+      "name": "local refusal: recipient not a whitelisted session target",
+      "pass": true,
+      "error": "refused by guardrail: 0x000000000000000000000000000000000000cafE is not a whitelisted target of this session (the owner must include it in addSession targets)"
+    },
+    {
+      "name": "local refusal: token outside allowedTokens",
+      "pass": true,
+      "error": "refused by guardrail: token 0x5Dc40ED2bfc50eDaea60F46e725D2105b8e1193b is not in allowedTokens"
+    },
+    {
+      "name": "local refusal: slippage above max",
+      "pass": true,
+      "error": "refused by guardrail: slippage 4000 bps exceeds the max 500 bps"
+    },
+    {
+      "name": "after restart the next op uses leaf = persisted + 1",
+      "pass": true,
+      "persistedLeaf": 2,
+      "newLeaf": 3,
+      "tx": "0x88f2f244a59e86a8d17f22fd03ba102028f7d00ef5c56fe0510f7d43e8a60b43"
+    },
+    {
+      "name": "on-chain refusal: 0.6 HYPE > maxValuePerCall 0.5",
+      "pass": true,
+      "entryPoint": "FailedOp(0, AA24 signature error)",
+      "leafBurnedLocally": 4
+    },
+    {
+      "name": "on-chain refusal: batch 5 x 0.45 HYPE > remaining budget 1.593474380632631172",
+      "pass": true,
+      "entryPoint": "FailedOp(0, AA24 signature error)",
+      "leafBurnedLocally": 5
+    },
+    {
+      "name": "on-chain refusal: non-whitelisted target",
+      "pass": true,
+      "entryPoint": "FailedOp(0, AA24 signature error)",
+      "leafBurnedLocally": 6
+    },
+    {
+      "name": "on-chain refusal: session may not call the account itself",
+      "pass": true,
+      "entryPoint": "FailedOp(0, AA24 signature error)",
+      "leafBurnedLocally": 7
+    },
+    {
+      "name": "session B: sell refused locally (token not whitelisted; sell needs token AND router)",
+      "pass": true,
+      "error": "refused by guardrail: 0x178aF726dABb41EC50C7A46C787F648De986D9D3 is not a whitelisted target of this session (the owner must include it in addSession targets)"
+    },
+    {
+      "name": "session B: buy preview OK before expiry (router only is enough)",
+      "pass": true,
+      "secondsLeft": 289
+    },
+    {
+      "name": "session B expired: refused locally",
+      "pass": true,
+      "error": "refused by guardrail: the session expired at 2026-12-03T16:46:30.000Z"
+    },
+    {
+      "name": "session_status shows expiry",
+      "pass": true,
+      "validUntil": "2026-12-03T16:46:30.000Z",
+      "chainTime": 1796316504
+    },
+    {
+      "name": "session B expired: refused on-chain",
+      "pass": true,
+      "entryPoint": "FailedOp(0, AA22 expired or not due)",
+      "leafBurnedLocally": 0
+    },
+    {
+      "name": "on-chain refusal: session op priced above its remaining budget (gas drain fixed)",
+      "pass": true,
+      "entryPoint": "AA24 signature error",
+      "accountLostHype": "0",
+      "beneficiaryGainedHype": "0"
+    }
+  ]
+}

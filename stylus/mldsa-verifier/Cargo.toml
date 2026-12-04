@@ -1,0 +1,35 @@
+[package]
+name = "mldsa-verifier"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Stateless ML-DSA (FIPS 204) signature verifier as an Arbitrum Stylus contract (spike)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Exactly one parameter set per deployed binary. Default: ML-DSA-44.
+default = []
+mldsa65 = []
+# Micro-benchmark entry points (selector 0xbe7c0001: n x Keccak-f[1600] in WASM; 0xbe7c0002: n x native_keccak256
+# hostio over 136 bytes). Never enable for production builds.
+bench = ["dep:keccak"]
+
+[dependencies]
+# RustCrypto ML-DSA, verify path only. No alloc, no RNG, no pkcs8.
+ml-dsa = { version = "=0.1.2", default-features = false }
+keccak = { version = "=0.2.2", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+hex = "0.4"
+
+[profile.release]
+opt-level = 3  # sweep: "z" costs ~3x more gas (no inlining) and is not smaller
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false

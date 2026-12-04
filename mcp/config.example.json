@@ -1,0 +1,20 @@
+{
+  "rpcUrl": "https://rpc.elysium.kinetiq.xyz",
+  "chainId": 99901,
+  "deploymentFile": "../contracts/deployments/99901.json",
+  "relayerUrl": "https://relayer.anyonyx.com",
+  "submit": "relayer",
+  "account": "0xYourQuantumAccount",
+  "sessionPhraseFile": "C:/Users/you/agent-secrets/session.phrase",
+  "sessionHeight": 10,
+  "stateDir": "C:/Users/you/.quantum-elysium-mcp",
+  "limits": {
+    "maxValuePerCallHype": "0.2",
+    "allowedTokens": ["0xTokenTheAgentMayTrade"],
+    "allowedRecipients": ["0xFriendOrExchangeDepositAddress"],
+    "defaultSlippageBps": 100,
+    "maxSlippageBps": 500,
+    "confirm": "required",
+    "confirmTtlSec": 300
+  }
+}
