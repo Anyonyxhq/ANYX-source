@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {Test, console} from "forge-std/Test.sol";
+import {Test, console, stdStorage, StdStorage} from "forge-std/Test.sol";
 import {SpendVerifier} from "../../src/shield/SpendVerifier.sol";
 import {SpendVerifierDeploy} from "../../src/shield/SpendVerifierDeploy.sol";
 import {ShieldPool} from "../../src/shield/ShieldPool.sol";
@@ -20,13 +20,39 @@ contract Reenter {
     }
 }
 
+/// Refuses HYPE.
+contract Refuse {
+    receive() external payable {
+        revert("no");
+    }
+}
+
+/// Accepts HYPE only while `open` (to act honest in a simulation and revert once a transaction lands), or burns
+/// all the gas it is given.
+contract Fickle {
+    bool public open = true;
+    bool public burn;
+
+    function set(bool open_, bool burn_) external {
+        (open, burn) = (open_, burn_);
+    }
+
+    receive() external payable {
+        if (burn) while (true) {}
+        require(open, "closed now");
+    }
+}
+
 /// Run with: FOUNDRY_PROFILE=shield forge test -vv --match-contract ShieldPool
 /// The vector is a real transaction sequence from shield/scripts/gen-pool-vectors.ts:
 ///   0 deposit 10 HYPE · 1 private transfer of 4 HYPE (relayer fee 0.01) · 2 withdrawal of 3.5 HYPE (fee 0.01)
 ///   3 a valid proof that spends the note of 1 again.
 contract ShieldPoolTest is Test {
+    using stdStorage for StdStorage;
+
     ShieldPool pool;
     SpendVerifier verifier;
+    address[8] airs;
     string json;
     address guardian = makeAddr("guardian");
     address constant RECIPIENT = 0x000000000000000000000000000000000000bEEF;
@@ -35,13 +61,18 @@ contract ShieldPoolTest is Test {
     function setUp() public {
         json = vm.readFile("test/vectors/shield-pool.json");
         vm.chainId(vm.parseJsonUint(json, ".chainId"));
-        verifier = SpendVerifierDeploy.deploy();
+        airs = SpendVerifierDeploy.evaluators();
         address at = vm.parseJsonAddress(json, ".pool");
-        deployCodeTo("ShieldPool.sol:ShieldPool", abi.encode(verifier, guardian, 100 ether, 1000 ether), at);
+        deployCodeTo("ShieldPool.sol:ShieldPool", abi.encode(airs, guardian, 100 ether, 1000 ether), at);
         pool = ShieldPool(payable(at));
+        verifier = pool.verifier();
     }
 
-    function load(uint256 i) internal view returns (ShieldPool.Transaction memory t, uint256 deposit, bytes memory proof) {
+    function load(uint256 i)
+        internal
+        view
+        returns (ShieldPool.Transaction memory t, uint256 deposit, bytes memory proof)
+    {
         string memory k = string.concat(".txs[", vm.toString(i), "]");
         t.root = vm.parseJsonBytes32(json, string.concat(k, ".root"));
         bytes32[] memory nf = vm.parseJsonBytes32Array(json, string.concat(k, ".nullifiers"));
@@ -222,7 +253,7 @@ contract ShieldPoolTest is Test {
         vm.chainId(99901);
         expectReject(t, deposit, proof);
         vm.chainId(vm.parseJsonUint(json, ".chainId"));
-        ShieldPool other = new ShieldPool(verifier, guardian, 100 ether, 1000 ether);
+        ShieldPool other = new ShieldPool(airs, guardian, 100 ether, 1000 ether);
         vm.deal(address(this), deposit);
         (bool ok,) = address(other).call{value: deposit}(abi.encodeCall(ShieldPool.transact, (t, proof)));
         assertFalse(ok, "a proof for one pool was accepted by another");
@@ -275,6 +306,92 @@ contract ShieldPoolTest is Test {
         assertEq(RECIPIENT.balance, 3.5 ether);
     }
 
+    // ───────────────────────────── payouts never fail a verified transaction ─────────────────────────────
+
+    /// A recipient that refuses HYPE is owed the withdrawal; the relayer is still paid; the recipient claims later.
+    function test_refusedPayoutIsOwedAndClaimable() public {
+        run(0);
+        run(1);
+        vm.etch(RECIPIENT, address(new Refuse()).code);
+        run(2);
+        assertEq(pool.owed(RECIPIENT), 3.5 ether);
+        assertEq(RELAYER.balance, 0.02 ether, "the relayer is paid even though the recipient refused");
+        assertTrue(pool.nullified(load2nf()), "the transaction landed");
+
+        address to = makeAddr("claim-to");
+        vm.prank(RECIPIENT);
+        pool.claim(to);
+        assertEq(to.balance, 3.5 ether);
+        assertEq(pool.owed(RECIPIENT), 0);
+        vm.prank(RECIPIENT);
+        vm.expectRevert(ShieldPool.NothingOwed.selector);
+        pool.claim(to);
+    }
+
+    /// A recipient that accepts in simulation and reverts on chain cannot make the transaction (and the relayer's
+    /// gas) fail.
+    function test_fickleRecipientCannotFailTheTransaction() public {
+        run(0);
+        run(1);
+        vm.etch(RECIPIENT, address(new Fickle()).code);
+        vm.store(RECIPIENT, 0, bytes32(0)); // open = false, burn = false
+        run(2);
+        assertEq(pool.owed(RECIPIENT), 3.5 ether);
+        assertEq(RELAYER.balance, 0.02 ether);
+    }
+
+    /// A recipient that burns all the gas it gets only spends PAYOUT_GAS, and is owed.
+    function test_gasBurningRecipientIsCapped() public {
+        run(0);
+        run(1);
+        vm.etch(RECIPIENT, address(new Fickle()).code);
+        Fickle(payable(RECIPIENT)).set(true, true);
+        uint256 g = run(2);
+        assertEq(pool.owed(RECIPIENT), 3.5 ether);
+        assertLt(g, 9_000_000, "the payout gas is capped");
+    }
+
+    function load2nf() internal view returns (bytes32) {
+        (ShieldPool.Transaction memory t,,) = load(2);
+        return t.nullifiers[0];
+    }
+
+    // ───────────────────────────── the pool pins its verifier, the proof pins the leaf index ─────────────────────────────
+
+    function test_poolMakesItsOwnVerifier() public {
+        assertEq(verifier.AIR0(), airs[0]);
+        assertEq(verifier.AIR7(), airs[7]);
+        address[8] memory bad = airs;
+        address[8] memory copy;
+        for (uint256 i = 0; i < 8; i++) {
+            copy[i] = bad[i];
+        }
+        copy[3] = address(0xdead);
+        vm.expectRevert(abi.encodeWithSelector(SpendVerifier.WrongEvaluator.selector, 3));
+        new ShieldPool(copy, guardian, 1 ether, 1 ether);
+    }
+
+    /// The next leaf index is bound into the proof: the same transaction at another index is refused.
+    function test_leafIndexIsBound() public {
+        stdstore.target(address(pool)).sig("nextIndex()").checked_write(uint256(2));
+        (ShieldPool.Transaction memory t, uint256 deposit, bytes memory proof) = load(0);
+        expectReject(t, deposit, proof);
+        stdstore.target(address(pool)).sig("nextIndex()").checked_write(uint256(0));
+        run(0);
+    }
+
+    /// A known-spent nullifier is refused before the expensive verification.
+    function test_spentNullifierFailsCheaply() public {
+        run(0);
+        run(1);
+        run(2);
+        (ShieldPool.Transaction memory t, uint256 deposit, bytes memory proof) = load(3);
+        uint256 g = gasleft();
+        vm.expectRevert(abi.encodeWithSelector(ShieldPool.AlreadySpent.selector, t.nullifiers[0]));
+        pool.transact{value: deposit}(t, proof);
+        assertLt(g - gasleft(), 1_000_000, "the double spend was rejected before verification");
+    }
+
     // ───────────────────────────── caps and the guardian ─────────────────────────────
 
     function test_depositCap() public {
@@ -288,12 +405,29 @@ contract ShieldPoolTest is Test {
 
     function test_tvlCap() public {
         vm.prank(guardian);
-        pool.setCaps(100 ether, 15 ether);
-        vm.deal(address(pool), 6 ether); // value already in the pool
+        pool.setCaps(100 ether, 9 ether);
         (ShieldPool.Transaction memory t, uint256 deposit, bytes memory proof) = load(0);
         vm.deal(address(this), deposit);
         vm.expectRevert(ShieldPool.TvlCap.selector);
         pool.transact{value: deposit}(t, proof);
+    }
+
+    /// HYPE forced into the contract (SELFDESTRUCT, a coinbase payout) is not in any note and cannot block deposits.
+    function test_forcedHypeDoesNotBlockDeposits() public {
+        vm.prank(guardian);
+        pool.setCaps(100 ether, 15 ether);
+        vm.deal(address(pool), 1000 ether);
+        run(0);
+        assertEq(pool.shielded(), 10 ether);
+    }
+
+    function test_shieldedTracksTheNotes() public {
+        run(0);
+        assertEq(pool.shielded(), 10 ether);
+        run(1);
+        assertEq(pool.shielded(), 9.99 ether);
+        run(2);
+        assertEq(pool.shielded(), 6.48 ether);
     }
 
     function test_capsNeverBlockWithdrawals() public {

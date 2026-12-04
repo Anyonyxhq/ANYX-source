@@ -70,7 +70,17 @@ export class ShieldScanner {
 
   /** Whether the mirror matches the pool's current root (pass `root()` from the contract). */
   inSync(poolRoot: string): boolean {
-    return digestHex(this.tree.root) === poolRoot.toLowerCase();
+    return this.rootHex() === poolRoot.toLowerCase();
+  }
+
+  /** The mirror's root, as the pool stores it. */
+  rootHex(): string {
+    return digestHex(this.tree.root);
+  }
+
+  /** Whether the pool has recorded this nullifier (from the Nullified events fed in so far). */
+  isSpent(nf: string): boolean {
+    return this.spentSet.has(nf.toLowerCase());
   }
 
   notes(): OwnedNote[] {

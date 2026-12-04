@@ -17,11 +17,15 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { createPublicClient, createWalletClient, http, parseEther, formatEther, type Hex, type Address, type Abi } from "viem";
 import { privateKeyToAccount, generatePrivateKey, mnemonicToAccount } from "viem/accounts";
-import { foundry } from "viem/chains";
+import { defineChain } from "viem";
+import { spawn } from "node:child_process";
+import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { shieldKeysFromMaster, encodeShieldAddress, decodeShieldAddress } from "../src/wallet/keys.js";
 import { ShieldScanner } from "../src/wallet/scanner.js";
 import { buildDeposit, buildTransfer, buildWithdraw } from "../src/wallet/send.js";
 import type { PoolTransaction } from "../src/spend/pool.js";
+import { sendViaRelayer, submitToRelayer, relayerQuote } from "../src/wallet/relay.js";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8560";
 // anvil's public development mnemonic: its accounts are funded on a fresh local chain and must never be used anywhere else
@@ -30,10 +34,12 @@ const DEV_MNEMONIC = "test test test test test test test test test test test jun
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "contracts", "out-shield");
 const artifact = (name: string) => JSON.parse(readFileSync(join(out, `${name}.sol`, `${name}.json`), "utf8")) as { abi: Abi; bytecode: { object: Hex } };
 
-const pub = createPublicClient({ chain: foundry, transport: http(RPC) });
-const chainId = BigInt(await pub.getChainId());
-if (chainId !== 31337n) throw new Error(`refusing to run on chain ${chainId}: this script is for a local chain only`);
-const wallet = (addressIndex: number) => createWalletClient({ account: mnemonicToAccount(DEV_MNEMONIC, { addressIndex }), chain: foundry, transport: http(RPC) });
+if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(RPC)) throw new Error(`refusing ${RPC}: this script runs only against a local chain`);
+const id = Number(await createPublicClient({ transport: http(RPC) }).getChainId());
+const chain = defineChain({ id, name: "local", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
+const pub = createPublicClient({ chain, transport: http(RPC) });
+const chainId = BigInt(id);
+const wallet = (addressIndex: number) => createWalletClient({ account: mnemonicToAccount(DEV_MNEMONIC, { addressIndex }), chain, transport: http(RPC) });
 const deployer = wallet(0);
 const alicePayer = wallet(1);
 const relayer = wallet(2);
@@ -60,10 +66,11 @@ for (let i = 0; ; i++) {
   const h = await deployer.deployContract({ abi: art.abi, bytecode: art.bytecode.object, args: [] });
   airs.push((await pub.waitForTransactionReceipt({ hash: h })).contractAddress!);
 }
-const vHash = await deployer.deployContract({ abi: V.abi, bytecode: V.bytecode.object, args: [airs] });
-const verifier = (await pub.waitForTransactionReceipt({ hash: vHash })).contractAddress!;
-const pHash = await deployer.deployContract({ abi: SP.abi, bytecode: SP.bytecode.object, args: [verifier, deployer.account.address, parseEther("100"), parseEther("1000")] });
+// the pool creates its verifier from the evaluators; the verifier refuses any that are not this circuit's code
+const pHash = await deployer.deployContract({ abi: SP.abi, bytecode: SP.bytecode.object, args: [airs, deployer.account.address, parseEther("100"), parseEther("1000")] });
 const pool = (await pub.waitForTransactionReceipt({ hash: pHash })).contractAddress!;
+const verifier = (await pub.readContract({ address: pool, abi: SP.abi, functionName: "verifier" })) as Address;
+void V;
 console.log(`verifier ${verifier}\npool     ${pool}`);
 const ctx = { chainId, pool };
 
@@ -155,5 +162,102 @@ const r6 = await submit(relayer, again);
 await sync(bob);
 check("proven again on the new root, it lands", r6.ok && bob.balance() === parseEther("0.249") / 10n ** 9n, `Bob ${units(bob.balance())} HYPE`);
 
+// ───────────── 5. through the real relayer server ─────────────
+const relayerAccount = mnemonicToAccount(DEV_MNEMONIC, { addressIndex: 3 });
+const relayerKey = ("0x" + Buffer.from(relayerAccount.getHdKey().privateKey!).toString("hex")) as Hex;
+const tmp = mkdtempSync(join(tmpdir(), "anyx-shield-"));
+const depFile = join(tmp, "deployment.json");
+writeFileSync(depFile, JSON.stringify({ chainId: id, factory: "0x0000000000000000000000000000000000000000", feeCollector: "0x0000000000000000000000000000000000000000" }));
+const RELAYER_URL = "http://127.0.0.1:8791";
+const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const proc = spawn(process.execPath, [join(repo, "sdk", "node_modules", "tsx", "dist", "cli.mjs"), join(repo, "relayer", "src", "server.ts")], {
+  env: { ...process.env, RELAYER_PRIVATE_KEY: relayerKey, RPC_URL: RPC, PORT: "8791", DEPLOYMENT: depFile, SHIELD_POOL: pool, RATE_PER_MIN: "600" },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+let relayerLog = "";
+proc.stdout.on("data", (d) => (relayerLog += d));
+proc.stderr.on("data", (d) => (relayerLog += d));
+try {
+  for (let i = 0; ; i++) {
+    try {
+      if ((await fetch(`${RELAYER_URL}/v1/health`)).ok) break;
+    } catch {}
+    if (i > 60) throw new Error("relayer did not start:\n" + relayerLog);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const health = (await (await fetch(`${RELAYER_URL}/v1/health`)).json()) as { shieldPool: string };
+  check("relayer serves this pool", health.shieldPool?.toLowerCase() === pool.toLowerCase());
+  const q = await relayerQuote(RELAYER_URL);
+  check("relayer quotes a fee that covers gas", q.fee > 0n && q.fee % 10n ** 9n === 0n, `${formatEther(q.fee)} HYPE`);
+
+  const viaRelayer = (s: ShieldScanner, build: (relay: { relayer: string; fee: bigint }) => Promise<PoolTransaction>) =>
+    sendViaRelayer({ url: RELAYER_URL, pool, scanner: s, sync: () => sync(s), build, maxFee: parseEther("0.05") });
+
+  // a plain private transfer through the relayer; the relayer must not lose money on it
+  const relBefore = await pub.getBalance({ address: relayerAccount.address });
+  await sync(alice);
+  const aliceBefore = alice.balance();
+  const s1 = await viaRelayer(bob, (relay) => buildTransfer(bob, { pk: alice.keys.pk, encapsulation: alice.keys.encapsulation }, parseEther("0.05"), relay));
+  await sync(alice);
+  const relAfter = await pub.getBalance({ address: relayerAccount.address });
+  check("Bob pays Alice 0.05 HYPE through the relayer", alice.balance() - aliceBefore === parseEther("0.05") / 10n ** 9n, `tx ${(s1.txHash ?? "").slice(0, 12)}…`);
+  check("the relayer does not lose money", relAfter >= relBefore, `net ${formatEther(relAfter - relBefore)} HYPE`);
+
+  // refusals, and the queue keeps working after them
+  await sync(alice);
+  const cheap = await buildTransfer(alice, { pk: bob.keys.pk, encapsulation: bob.keys.encapsulation }, parseEther("0.01"), { relayer: relayerAccount.address, fee: 10n ** 9n });
+  const refusedCheap = await submitToRelayer(RELAYER_URL, cheap).then(() => "", (e: Error) => e.message);
+  check("a fee below the gas is refused", /does not cover the gas/.test(refusedCheap), refusedCheap.slice(0, 90));
+  const other = await buildTransfer(alice, { pk: bob.keys.pk, encapsulation: bob.keys.encapsulation }, parseEther("0.01"), { relayer: deployer.account.address, fee: q.fee });
+  const refusedOther = await submitToRelayer(RELAYER_URL, other).then(() => "", (e: Error) => e.message);
+  check("a transaction naming another relayer is refused", /must name this relayer/.test(refusedOther));
+  const dep = await buildDeposit(alice, parseEther("0.01"));
+  const refusedDep = await submitToRelayer(RELAYER_URL, dep).then(() => "", (e: Error) => e.message);
+  check("a deposit is not relayed", /deposits are sent by the depositor/.test(refusedDep));
+
+  // two wallets at once: one lands, the other is told its root is stale, proves again and lands too
+  await Promise.all([sync(alice), sync(bob)]);
+  const aBefore = alice.balance();
+  const bBefore = bob.balance();
+  const [ra, rb] = await Promise.all([
+    viaRelayer(alice, (relay) => buildTransfer(alice, { pk: bob.keys.pk, encapsulation: bob.keys.encapsulation }, parseEther("0.02"), relay)),
+    viaRelayer(bob, (relay) => buildTransfer(bob, { pk: alice.keys.pk, encapsulation: alice.keys.encapsulation }, parseEther("0.03"), relay)),
+  ]);
+  await Promise.all([sync(alice), sync(bob)]);
+  check("two transfers at once both land", ra.attempts + rb.attempts >= 3, `attempts ${ra.attempts} + ${rb.attempts}`);
+  const u = (wei: bigint) => wei / 10n ** 9n;
+  check("Alice: −0.02 − fee + 0.03, exactly", alice.balance() === aBefore - u(parseEther("0.02") + ra.fee) + u(parseEther("0.03")), `${units(aBefore)} → ${units(alice.balance())} HYPE`);
+  check("Bob: −0.03 − fee + 0.02, exactly", bob.balance() === bBefore - u(parseEther("0.03") + rb.fee) + u(parseEther("0.02")), `${units(bBefore)} → ${units(bob.balance())} HYPE`);
+
+  // the wallet refuses a relayer that asks more than the user's limit, before proving anything
+  const tooDear = await sendViaRelayer({ url: RELAYER_URL, pool, scanner: alice, sync: () => sync(alice), build: (relay) => buildTransfer(alice, { pk: bob.keys.pk, encapsulation: bob.keys.encapsulation }, parseEther("0.01"), relay), maxFee: 1n }).then(() => "", (e: Error) => e.message);
+  check("a fee above the user's limit is refused by the wallet", /above your limit/.test(tooDear));
+
+  // the attack from the review: withdraw to a recipient that refuses HYPE. The transaction must still land, the
+  // relayer must be paid, and the amount is owed to the recipient instead of reverting everything.
+  const refuser = privateKeyToAccount(generatePrivateKey()).address;
+  await pub.request({ method: "anvil_setCode" as any, params: [refuser, "0x5f5ffd"] as any }); // PUSH0 PUSH0 REVERT
+  const relBefore2 = await pub.getBalance({ address: relayerAccount.address });
+  const rr = await viaRelayer(bob, (relay) => buildWithdraw(bob, refuser, parseEther("0.02"), relay));
+  const owedNow = (await pub.readContract({ address: pool, abi: SP.abi, functionName: "owed", args: [refuser] })) as bigint;
+  const relAfter2 = await pub.getBalance({ address: relayerAccount.address });
+  check("a recipient that refuses HYPE cannot fail the transaction", rr.txHash !== null && owedNow === parseEther("0.02"), `owed ${formatEther(owedNow)} HYPE`);
+  check("and the relayer is still paid, net of gas", relAfter2 >= relBefore2, `net ${formatEther(relAfter2 - relBefore2)} HYPE`);
+
+  // a withdrawal through the relayer
+  const dest = privateKeyToAccount(generatePrivateKey()).address;
+  await viaRelayer(alice, (relay) => buildWithdraw(alice, dest, parseEther("0.1"), relay));
+  check("Alice withdraws 0.1 HYPE through the relayer", (await pub.getBalance({ address: dest })) === parseEther("0.1"));
+  await Promise.all([sync(alice), sync(bob)]);
+  const poolBal = await pub.getBalance({ address: pool });
+  const notes = (alice.balance() + bob.balance()) * 10n ** 9n;
+  const shielded = (await pub.readContract({ address: pool, abi: SP.abi, functionName: "shielded" })) as bigint;
+  check("the pool holds exactly the unspent notes plus what is owed", poolBal === notes + owedNow && shielded === notes, `pool ${formatEther(poolBal)} = notes ${formatEther(notes)} + owed ${formatEther(owedNow)} HYPE`);
+} finally {
+  proc.kill();
+  rmSync(tmp, { recursive: true, force: true });
+}
+
 console.log(`\n${passed}/${passed + failed} passed`);
+if (failed) console.log("relayer log:\n" + relayerLog.split("\n").slice(-15).join("\n"));
 process.exit(failed ? 1 : 0);

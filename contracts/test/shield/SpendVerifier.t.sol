@@ -41,7 +41,9 @@ contract SpendVerifierTest is Test {
     /// The verifier refuses evaluators that are not the code generated for this circuit.
     function test_pinsItsEvaluators() public {
         address[8] memory airs;
-        for (uint256 i = 0; i < 8; i++) airs[i] = address(uint160(uint256(keccak256(abi.encode(i)))));
+        for (uint256 i = 0; i < 8; i++) {
+            airs[i] = address(uint160(uint256(keccak256(abi.encode(i)))));
+        }
         airs[0] = verifier.AIR0();
         airs[1] = verifier.AIR1();
         airs[2] = verifier.AIR2();
@@ -74,11 +76,15 @@ contract SpendVerifierTest is Test {
     }
 
     function copy8(address[8] memory a) internal pure returns (address[8] memory b) {
-        for (uint256 i = 0; i < 8; i++) b[i] = a[i];
+        for (uint256 i = 0; i < 8; i++) {
+            b[i] = a[i];
+        }
     }
 
     function calldataGas(bytes memory data) internal pure returns (uint256 g) {
-        for (uint256 i = 0; i < data.length; i++) g += data[i] == 0 ? 4 : 16;
+        for (uint256 i = 0; i < data.length; i++) {
+            g += data[i] == 0 ? 4 : 16;
+        }
     }
 
     function expectFail(bytes memory p, uint256[] memory pubs, bytes32 ex) internal {
@@ -92,6 +98,17 @@ contract SpendVerifierTest is Test {
             pubs[i] = (pubs[i] + 1) % P;
             expectFail(proof, pubs, extra);
         }
+        // the token and the leaf index too (not on the stride above)
+        uint256[3] memory named = [uint256(44), 53, 41];
+        for (uint256 k = 0; k < named.length; k++) {
+            uint256[] memory pubs = publics;
+            pubs[named[k]] = (pubs[named[k]] + 1) % P;
+            expectFail(proof, pubs, extra);
+        }
+        // a real element plus P: the same value mod P, but not canonical
+        uint256[] memory alias_ = publics;
+        alias_[8] = alias_[8] + P;
+        expectFail(proof, alias_, extra);
         uint256[] memory big = publics;
         big[3] = P; // non-canonical
         expectFail(proof, big, extra);
@@ -104,8 +121,30 @@ contract SpendVerifierTest is Test {
     function test_rejectsTamperedProof() public {
         uint256 n = proof.length;
         uint256[24] memory offs = [
-            uint256(0), 31, 32, 63, 64, 100, 1500, 2200, 2223, 2300, 2400, 2500, 2510, 2560,
-            2600, 3000, 5000, 10_000, 20_000, 40_000, 60_000, n - 1000, n - 33, n - 1
+            uint256(0),
+            31,
+            32,
+            63,
+            64,
+            100,
+            1500,
+            2200,
+            2223,
+            2300,
+            2400,
+            2500,
+            2510,
+            2560,
+            2600,
+            3000,
+            5000,
+            10_000,
+            20_000,
+            40_000,
+            60_000,
+            n - 1000,
+            n - 33,
+            n - 1
         ];
         for (uint256 k = 0; k < offs.length; k++) {
             bytes memory p = proof;
@@ -114,7 +153,9 @@ contract SpendVerifierTest is Test {
         }
         // truncated and extended
         bytes memory t = new bytes(n - 1);
-        for (uint256 i = 0; i < n - 1; i++) t[i] = proof[i];
+        for (uint256 i = 0; i < n - 1; i++) {
+            t[i] = proof[i];
+        }
         expectFail(t, publics, extra);
         expectFail(bytes.concat(proof, hex"00"), publics, extra);
     }
@@ -125,13 +166,17 @@ contract SpendVerifierTest is Test {
         assertEq((n - verifier.HEAD_LENGTH()) % 32, 0);
         assertLe(n, verifier.MAX_PROOF_LENGTH());
         bytes memory shorter = new bytes(n - 32);
-        for (uint256 i = 0; i < n - 32; i++) shorter[i] = proof[i];
+        for (uint256 i = 0; i < n - 32; i++) {
+            shorter[i] = proof[i];
+        }
         expectFail(shorter, publics, extra);
         expectFail(bytes.concat(proof, new bytes(32)), publics, extra);
         expectFail(bytes.concat(proof, bytes32(keccak256("sibling"))), publics, extra);
         // only the head, no siblings
         bytes memory head = new bytes(verifier.HEAD_LENGTH());
-        for (uint256 i = 0; i < head.length; i++) head[i] = proof[i];
+        for (uint256 i = 0; i < head.length; i++) {
+            head[i] = proof[i];
+        }
         expectFail(head, publics, extra);
     }
 

@@ -58,11 +58,16 @@ import {SpendVerifier} from "./SpendVerifier.sol";
 /// @notice Deploys the constraint evaluators, then the verifier that pins them. For tests and deployment scripts:
 ///         each \`new\` is its own deployment, so each stays under the initcode limit.
 library SpendVerifierDeploy {
-    function deploy() internal returns (SpendVerifier) {
-        address[${evals.length}] memory airs = [
+    /// The constraint evaluators, each its own deployment (ShieldPool takes these and makes its verifier).
+    function evaluators() internal returns (address[${evals.length}] memory airs) {
+        airs = [
 ${evals.map((e) => `            address(new ${e.name}())`).join(",\n")}
         ];
-        return new SpendVerifier(airs);
+    }
+
+    /// A standalone verifier.
+    function deploy() internal returns (SpendVerifier) {
+        return new SpendVerifier(evaluators());
     }
 }
 `,

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { commitment, randomDigest, type Note } from "../src/spend/note.js";
+import { P } from "../src/field.js";
 import { digestHex } from "../src/spend/pool.js";
 import { shieldKeysFromMaster, encodeShieldAddress, decodeShieldAddress } from "../src/wallet/keys.js";
 import { sealNote, openNote, MEMO_BYTES } from "../src/wallet/memo.js";
@@ -84,4 +85,55 @@ test("note selection: smallest single note that covers, else the two largest", (
   assert.deepEqual(selectNotes(notes, 12n).map((x) => x.note.value), [10n, 6n]);
   assert.throws(() => selectNotes(notes, 18n), /merge/);
   assert.throws(() => selectNotes(notes, 21n), /not enough/);
+});
+
+test("a memo with a non-canonical token is not credited, though it hashes to the same commitment", async () => {
+  const bob = shieldKeysFromMaster(master());
+  const real: Note = noteFor(bob, 5_000_000_000n);
+  const alias: Note = { ...real, token: P }; // token ≡ 0 mod p: same commitment, unspendable by the circuit
+  assert.deepEqual(commitment(alias), commitment(real));
+  const memo = await sealNote(addr(bob), alias, ctx);
+  assert.equal(await openNote(bob, memo, commitment(real), ctx), undefined);
+});
+
+test("a relayer cannot make the wallet pay twice or prove forever with false 'stale' answers", async () => {
+  const { createServer } = await import("node:http");
+  const relayerAddr = "0x000000000000000000000000000000000000FEE0";
+  let posts = 0;
+  const server = createServer((req, res) => {
+    if (req.url === "/v1/shield/quote") return res.end(JSON.stringify({ pool: ctx.pool, relayer: relayerAddr, fee: "1000000000" }));
+    posts++;
+    req.resume();
+    res.writeHead(409).end(JSON.stringify({ error: "stale", stale: true }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const nf = "0x" + "11".repeat(32);
+  const fakeTx = (root: string) => ({ root, nullifiers: [nf, "0x" + "22".repeat(32)], commitments: ["0x" + "33".repeat(32), "0x" + "44".repeat(32)], newRoot: root, deposit: 0n, withdrawal: 0n, recipient: relayerAddr, relayer: relayerAddr, fee: 10n ** 9n, memo1: "0x", memo2: "0x", proof: "0x" }) as any;
+  try {
+    // 1. the root never moves: the second "stale" is a lie and the wallet stops
+    const still = { rootHex: () => "0x" + "aa".repeat(32), isSpent: () => false } as any;
+    posts = 0;
+    await assert.rejects(
+      (await import("../src/wallet/relay.js")).sendViaRelayer({ url, pool: ctx.pool, scanner: still, sync: async () => {}, build: async () => fakeTx("0x" + "aa".repeat(32)), maxFee: 10n ** 18n }),
+      /has not moved/,
+    );
+    assert.equal(posts, 1, "it did not prove again for a lying relayer");
+    // 2. the relayer said "stale" but sent the first attempt anyway: its nullifier shows up spent, so stop, pay once
+    let spent = false;
+    const landed = { rootHex: () => "0x" + "bb".repeat(32), isSpent: (x: string) => spent && x === nf } as any;
+    posts = 0;
+    const r = await (await import("../src/wallet/relay.js")).sendViaRelayer({
+      url,
+      pool: ctx.pool,
+      scanner: landed,
+      sync: async () => { if (posts > 0) spent = true; },
+      build: async () => fakeTx("0x" + "aa".repeat(32)),
+      maxFee: 10n ** 18n,
+    });
+    assert.equal(r.txHash, null);
+    assert.equal(posts, 1, "no second transaction was built or sent");
+  } finally {
+    server.close();
+  }
 });

@@ -17,23 +17,30 @@ import type { OwnedNote, ShieldScanner } from "./scanner.js";
  */
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
-const UNIT_WEI = 10n ** 9n;
+const NO_RELAY: Relay = { relayer: ZERO_ADDRESS, fee: 0n };
 
 export interface Relay {
   relayer: string;
   fee: bigint; // wei
 }
 
+interface Output {
+  to: ShieldAddress;
+  note: Note;
+}
+
+const isAddress = (a: string) => /^0x[0-9a-fA-F]{40}$/.test(a);
 const noteTo = (to: ShieldAddress, value: bigint): Note => ({ pk: to.pk, rho: randomDigest(), value, token: NATIVE_TOKEN });
+const self = (s: ShieldScanner): ShieldAddress => ({ pk: s.keys.pk, encapsulation: s.keys.encapsulation });
+const sum = (notes: OwnedNote[]) => notes.reduce((s, o) => s + o.note.value, 0n);
 
 /** Picks one note that covers `need` units, else the two largest if together they do. */
 export function selectNotes(unspent: OwnedNote[], need: bigint): OwnedNote[] {
-  const sorted = [...unspent].sort((a, b) => (b.note.value > a.note.value ? 1 : -1));
-  const single = [...sorted].reverse().find((o) => o.note.value >= need);
+  const largestFirst = [...unspent].sort((a, b) => (b.note.value > a.note.value ? 1 : -1));
+  const single = [...largestFirst].reverse().find((o) => o.note.value >= need);
   if (single) return [single];
-  if (sorted.length >= 2 && sorted[0].note.value + sorted[1].note.value >= need) return [sorted[0], sorted[1]];
-  const total = sorted.reduce((s, o) => s + o.note.value, 0n);
-  if (total >= need) throw new Error("this amount needs more than two notes: merge your notes first (send to your own shielded address)");
+  if (largestFirst.length >= 2 && largestFirst[0].note.value + largestFirst[1].note.value >= need) return largestFirst.slice(0, 2);
+  if (sum(largestFirst) >= need) throw new Error("this amount needs more than two notes: merge your notes first (send to your own shielded address)");
   throw new Error("not enough shielded balance");
 }
 
@@ -43,27 +50,24 @@ function inputsFor(scanner: ShieldScanner, notes: OwnedNote[]): [InputWitness, I
   return [real[0], real[1]];
 }
 
-const self = (s: ShieldScanner): ShieldAddress => ({ pk: s.keys.pk, encapsulation: s.keys.encapsulation });
+function checkRelay(relay: Relay): void {
+  if (!isAddress(relay.relayer)) throw new Error("the relayer address is not valid");
+  if (relay.fee < 0n) throw new Error("the relayer fee cannot be negative");
+}
 
-async function finish(
+/** Seals a memo for each output, then proves the transaction with everything it binds. */
+async function prove(
   scanner: ShieldScanner,
-  inputs: [InputWitness, InputWitness],
-  outs: [{ to: ShieldAddress; note: Note }, { to: ShieldAddress; note: Note }],
-  amounts: { deposit: bigint; withdrawal: bigint },
-  recipient: string,
-  relay: Relay,
+  t: { inputs: [InputWitness, InputWitness]; outputs: [Output, Output]; deposit: bigint; withdrawal: bigint; recipient: string; relay: Relay },
 ): Promise<PoolTransaction> {
-  const memo1 = await sealNote(outs[0].to, outs[0].note, scanner.ctx);
-  const memo2 = await sealNote(outs[1].to, outs[1].note, scanner.ctx);
-  return provePoolTransaction(scanner.tree, inputs, [{ note: outs[0].note }, { note: outs[1].note }], amounts, {
-    chainId: scanner.ctx.chainId,
-    pool: scanner.ctx.pool,
-    recipient,
-    relayer: relay.relayer,
-    fee: relay.fee,
-    memo1,
-    memo2,
-  });
+  const [memo1, memo2] = [await sealNote(t.outputs[0].to, t.outputs[0].note, scanner.ctx), await sealNote(t.outputs[1].to, t.outputs[1].note, scanner.ctx)];
+  return provePoolTransaction(
+    scanner.tree,
+    t.inputs,
+    [{ note: t.outputs[0].note }, { note: t.outputs[1].note }],
+    { deposit: t.deposit, withdrawal: t.withdrawal },
+    { chainId: scanner.ctx.chainId, pool: scanner.ctx.pool, recipient: t.recipient, relayer: t.relay.relayer, fee: t.relay.fee, memo1, memo2 },
+  );
 }
 
 /** Deposit `amount` wei (sent as msg.value by whoever submits) into a note for `to` (default: yourself). */
@@ -72,30 +76,49 @@ export async function buildDeposit(scanner: ShieldScanner, amount: bigint, to?: 
   if (units === 0n) throw new Error("deposit must be more than zero");
   const me = self(scanner);
   const owner = to ?? me;
-  return finish(scanner, [dummyInput(), dummyInput()], [{ to: owner, note: noteTo(owner, units) }, { to: me, note: noteTo(me, 0n) }], { deposit: amount, withdrawal: 0n }, ZERO_ADDRESS, { relayer: ZERO_ADDRESS, fee: 0n });
+  return prove(scanner, {
+    inputs: [dummyInput(), dummyInput()],
+    outputs: [{ to: owner, note: noteTo(owner, units) }, { to: me, note: noteTo(me, 0n) }],
+    deposit: amount,
+    withdrawal: 0n,
+    recipient: ZERO_ADDRESS,
+    relay: NO_RELAY,
+  });
 }
 
 /** Pay `amount` wei privately to a shielded address. The fee goes to the relayer that submits it. */
 export async function buildTransfer(scanner: ShieldScanner, to: ShieldAddress, amount: bigint, relay: Relay): Promise<PoolTransaction> {
+  checkRelay(relay);
   const units = toUnits(amount);
   const fee = toUnits(relay.fee);
   if (units === 0n) throw new Error("amount must be more than zero");
   const notes = selectNotes(scanner.unspent(), units + fee);
-  const total = notes.reduce((s, o) => s + o.note.value, 0n);
   const me = self(scanner);
-  return finish(scanner, inputsFor(scanner, notes), [{ to, note: noteTo(to, units) }, { to: me, note: noteTo(me, total - units - fee) }], { deposit: 0n, withdrawal: 0n }, ZERO_ADDRESS, relay);
+  return prove(scanner, {
+    inputs: inputsFor(scanner, notes),
+    outputs: [{ to, note: noteTo(to, units) }, { to: me, note: noteTo(me, sum(notes) - units - fee) }],
+    deposit: 0n,
+    withdrawal: 0n,
+    recipient: ZERO_ADDRESS,
+    relay,
+  });
 }
 
 /** Withdraw `amount` wei to the public address `recipient`. */
 export async function buildWithdraw(scanner: ShieldScanner, recipient: string, amount: bigint, relay: Relay): Promise<PoolTransaction> {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(recipient) || BigInt(recipient) === 0n) throw new Error("withdrawals need a recipient address");
+  checkRelay(relay);
+  if (!isAddress(recipient) || BigInt(recipient) === 0n) throw new Error("withdrawals need a recipient address");
   const units = toUnits(amount);
   const fee = toUnits(relay.fee);
   if (units === 0n) throw new Error("amount must be more than zero");
   const notes = selectNotes(scanner.unspent(), units + fee);
-  const total = notes.reduce((s, o) => s + o.note.value, 0n);
   const me = self(scanner);
-  return finish(scanner, inputsFor(scanner, notes), [{ to: me, note: noteTo(me, total - units - fee) }, { to: me, note: noteTo(me, 0n) }], { deposit: 0n, withdrawal: amount }, recipient, relay);
+  return prove(scanner, {
+    inputs: inputsFor(scanner, notes),
+    outputs: [{ to: me, note: noteTo(me, sum(notes) - units - fee) }, { to: me, note: noteTo(me, 0n) }],
+    deposit: 0n,
+    withdrawal: amount,
+    recipient,
+    relay,
+  });
 }
-
-export const weiToUnits = (wei: bigint) => wei / UNIT_WEI;

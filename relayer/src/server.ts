@@ -9,7 +9,8 @@
  *
  * Env: RELAYER_PRIVATE_KEY (required), RPC_URL, PORT (8788), DEPLOYMENT (path to contracts/deployments/<id>.json),
  *      TOKEN_DEPLOYMENT (path to <id>-token.json, enables the keeper), KEEPER_INTERVAL_SEC (default 300),
- *      ALLOWED_ORIGIN (default *), RATE_PER_MIN (default 30).
+ *      ALLOWED_ORIGIN (default *), RATE_PER_MIN (default 30), SHIELD_POOL (ShieldPool address, enables
+ *      /v1/shield/quote and /v1/shield/tx).
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
@@ -29,6 +30,7 @@ import { elysium, EXTERNAL } from "../../sdk/src/addresses.js";
 import { entryPointAbi, quantumAccountFactoryAbi } from "../../sdk/src/abi.js";
 import { deserializeOp, type UserOp } from "../../sdk/src/account.js";
 import { runKeeper } from "../../sdk/src/keeper.js";
+import { makeShieldRelay, MAX_SHIELD_BODY, StaleRootError, BusyError } from "./shield.js";
 
 const RPC = process.env.RPC_URL ?? "https://rpc.elysium.kinetiq.xyz";
 const PORT = Number(process.env.PORT ?? 8788);
@@ -60,7 +62,21 @@ function allow(ip: string): boolean {
 }
 
 const inFlight = new Set<string>();
-let sendQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * One transaction at a time keeps the relayer's own nonce simple. A failed job must not stall the queue: each job
+ * runs after the previous one settles, whether it succeeded or not.
+ */
+let tail: Promise<unknown> = Promise.resolve();
+function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  const run = tail.then(job, job);
+  tail = run.catch(() => undefined);
+  return run;
+}
+
+const shieldPool = process.env.SHIELD_POOL as Address | undefined;
+if (shieldPool && !/^0x[0-9a-fA-F]{40}$/.test(shieldPool)) throw new Error("SHIELD_POOL must be an address");
+const shield = shieldPool ? makeShieldRelay({ pool: shieldPool, client: client as any, wallet: wallet as any, sendQueue: enqueue }) : undefined;
 
 async function isOurAccount(op: UserOp): Promise<boolean> {
   if (op.initCode !== "0x") return op.initCode.slice(0, 42).toLowerCase() === dep.factory.toLowerCase();
@@ -129,8 +145,7 @@ async function relay(op: UserOp): Promise<{ txHash: Hex }> {
         await new Promise((r) => setTimeout(r, SIM_RETRY_MS[i]));
       }
     }
-    // One transaction at a time keeps the relayer's own nonce simple.
-    const txHash = await (sendQueue = sendQueue.then(() =>
+    const txHash = await enqueue(() =>
       wallet.writeContract({
         address: EXTERNAL.entryPoint,
         abi: entryPointAbi,
@@ -139,7 +154,7 @@ async function relay(op: UserOp): Promise<{ txHash: Hex }> {
         maxFeePerGas: opMaxFee,
         maxPriorityFeePerGas: 0n,
       }),
-    )) as Hex;
+    );
     return { txHash };
   } finally {
     inFlight.delete(id);
@@ -181,6 +196,7 @@ const server = createServer(async (req, res) => {
         relayer: account.address,
         balance: formatEther(bal),
         factory: dep.factory,
+        shieldPool: shieldPool ?? null,
         note: "This key only pays gas. It has no authority over any Quantum Account.",
       });
     }
@@ -190,8 +206,18 @@ const server = createServer(async (req, res) => {
       const result = await relay(deserializeOp(op));
       return send(res, 200, result);
     }
+    if (shield && req.method === "GET" && req.url === "/v1/shield/quote") {
+      return send(res, 200, await shield.quote());
+    }
+    if (shield && req.method === "POST" && req.url === "/v1/shield/tx") {
+      if (!allow(ip)) return send(res, 429, { error: "rate limited" });
+      const result = await shield.relay(JSON.parse(await readBody(req, MAX_SHIELD_BODY)));
+      return send(res, 200, result);
+    }
     send(res, 404, { error: "not found" });
   } catch (e) {
+    if (e instanceof StaleRootError) return send(res, 409, { error: e.message, stale: true });
+    if (e instanceof BusyError) return send(res, 503, { error: e.message });
     const why = reason(e);
     console.warn(`${req.method} ${req.url} from ${ip}: ${why}`);
     send(res, 400, { error: why });
@@ -199,7 +225,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`relayer ${account.address} on :${PORT} → ${RPC} (factory ${dep.factory})`);
+  console.log(`relayer ${account.address} on :${PORT} → ${RPC} (factory ${dep.factory}${shieldPool ? `, shield pool ${shieldPool}` : ""})`);
 });
 
 // ───────────────────────────── optional keeper ─────────────────────────────

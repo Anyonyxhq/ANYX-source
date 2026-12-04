@@ -1,9 +1,10 @@
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { concatBytes } from "@noble/hashes/utils.js";
+import { P } from "../field.js";
 import { DIGEST } from "../poseidon2.js";
 import { commitment, MAX_VALUE, type Digest, type Note } from "../spend/note.js";
-import { digestHex } from "../spend/pool.js";
+import { NATIVE_TOKEN, digestHex } from "../spend/pool.js";
 import type { ShieldAddress, ShieldKeys } from "./keys.js";
 
 /**
@@ -62,8 +63,11 @@ function decodeOpening(b: Uint8Array): { rho: Digest; value: bigint; token: numb
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const rho = Array.from({ length: DIGEST }, (_, i) => v.getUint32(1 + 4 * i));
   const value = v.getBigUint64(1 + 4 * DIGEST);
-  if (value > MAX_VALUE) return undefined;
-  return { rho, value, token: v.getUint32(1 + 4 * DIGEST + 8) };
+  const token = v.getUint32(1 + 4 * DIGEST + 8);
+  // Hashing reduces its inputs mod p, so a non-canonical opening (token = p, rho ≥ p) can still match a real
+  // commitment while the circuit refuses to spend it. Only canonical openings of the pool's token are notes.
+  if (value > MAX_VALUE || token !== NATIVE_TOKEN || rho.some((x) => x >= P)) return undefined;
+  return { rho, value, token };
 }
 
 /** Seals the opening of `note` (owned by `to`) for the pool transaction that creates it. */

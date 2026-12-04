@@ -102,8 +102,37 @@ Measured: **≈ 9.6M gas per transaction including calldata ≈ 0.005 HYPE at 0.
 Relayer economics: the relayer pays that gas and is repaid only by the fee bound in the proof, so its fee must
 cover ≈ 0.005 HYPE plus a margin at today's base fee.
 
-Still to do in Phase 1: the relayer flow (a queue that proves on the latest root), the UI with in-worker proving,
-then an independent review before any deployment.
+### Relayer flow (`relayer/src/shield.ts`, `shield/src/wallet/relay.ts`)
+
+Wallets prove on their own device and hand the finished transaction to a relayer, which pays gas and is repaid by
+the fee bound into the proof. `GET /v1/shield/quote` gives the fee (gas at today's price + 20%, whole gwei);
+`POST /v1/shield/tx` sends it. A transaction built on a root that has since moved is answered `409 stale`, and the
+wallet syncs, proves again and resends.
+
+### Internal security review (2026-12-05) and fixes
+
+An independent read of the pool, wallet and relayer found no way to steal, mint or double spend; the contract and
+TypeScript agree on every public input and on `extra`. It found these, all fixed and tested:
+
+| Finding | Fix |
+|---|---|
+| A withdrawal recipient that accepts in simulation and reverts on chain made the relayer pay ≈ 9.6M gas for nothing, repeatably. | Payouts never fail a verified transaction: each is sent with a 100k gas cap and no return-data copy, and anything undelivered is credited to `owed` and claimed later (`claim(to)`). The fee is still paid. |
+| The wallet took any fee a relayer quoted. | `sendViaRelayer` needs `maxFee` and refuses a dearer quote before proving. |
+| A dishonest relayer could answer "stale" after broadcasting, so a retry would pay twice. | Before proving again the wallet syncs: if the previous attempt's nullifiers are spent it stops (paid once); if the root has not moved, the "stale" answer is false and it stops. |
+| Junk proofs and receipt waits could hold the relayer's single queue, delaying UserOps; a receipt timeout could lead to sending a transaction twice. | Simulation happens before queueing; shield jobs have their own bounded queue (503 when full); only the send uses the nonce queue; jobs are keyed by nullifiers so nothing is sent twice; quotes are cached 5 s. |
+| A memo with `token = p` matches a real commitment (hashing reduces mod p) and showed a balance the circuit cannot spend. | Only canonical openings are notes: token 0, every element < p. |
+| The pool trusted the verifier address its deployer passed. | The pool creates its verifier from the evaluators (verifier pins evaluators by code hash, the pool's code pins the verifier). |
+| HYPE forced into the contract could push the balance over the cap and block deposits. | The cap counts value in notes (`shielded`), kept by the pool itself. |
+| Tests did not bind the leaf index or the token. | Added: index moved under a valid proof is refused; token and index mutations in the verifier tests; a known-spent nullifier is refused before the 8M-gas verification. |
+
+Found while wiring the relayer, and fixed: the production relayer's send queue stalled for good after one failed
+send (a rejected promise chain). Its queue now runs each job after the previous one settles either way.
+
+Tests now: Foundry shield 34/34; TypeScript shield 32/32; end to end on a local chain through the real relayer
+server 26/26, including the reverting-recipient attack, two wallets racing on one root, and the wallet refusing an
+over-limit fee.
+
+Still to do in Phase 1: the UI with in-worker proving, then an external audit before any deployment.
 
 ---
 
