@@ -63,7 +63,7 @@ contract SpendVerifierTest is Test {
         uint256 n = proof.length;
         uint256[24] memory offs = [
             uint256(0), 31, 32, 63, 64, 100, 1500, 2200, 2223, 2300, 2400, 2500, 2510, 2560,
-            2600, 3000, 5000, 10_000, 20_000, 40_000, 60_000, 80_000, n - 33, n - 1
+            2600, 3000, 5000, 10_000, 20_000, 40_000, 60_000, n - 1000, n - 33, n - 1
         ];
         for (uint256 k = 0; k < offs.length; k++) {
             bytes memory p = proof;
@@ -75,6 +75,22 @@ contract SpendVerifierTest is Test {
         for (uint256 i = 0; i < n - 1; i++) t[i] = proof[i];
         expectFail(t, publics, extra);
         expectFail(bytes.concat(proof, hex"00"), publics, extra);
+    }
+
+    /// The Merkle sibling stream must be used up exactly: no sibling missing, none extra.
+    function test_rejectsWrongSiblingCount() public {
+        uint256 n = proof.length;
+        assertEq((n - verifier.HEAD_LENGTH()) % 32, 0);
+        assertLe(n, verifier.MAX_PROOF_LENGTH());
+        bytes memory shorter = new bytes(n - 32);
+        for (uint256 i = 0; i < n - 32; i++) shorter[i] = proof[i];
+        expectFail(shorter, publics, extra);
+        expectFail(bytes.concat(proof, new bytes(32)), publics, extra);
+        expectFail(bytes.concat(proof, bytes32(keccak256("sibling"))), publics, extra);
+        // only the head, no siblings
+        bytes memory head = new bytes(verifier.HEAD_LENGTH());
+        for (uint256 i = 0; i < head.length; i++) head[i] = proof[i];
+        expectFail(head, publics, extra);
     }
 
     /// Random single-bit flips anywhere in the proof.

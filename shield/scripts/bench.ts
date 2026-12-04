@@ -17,12 +17,10 @@ function proofBytes(p: Proof): number {
   let n = 32 * 2 + 16 * (p.traceZ.length + p.traceZW.length + p.fixedZ.length + p.compZ.length);
   n += 32 * p.friRoots.length + 16 * p.finalPoly.length + 8;
   for (const q of p.queries) {
-    n += 4 * q.traceRow.length + 32 * q.tracePath.length;
-    n += 4 * q.fixedRow.length + 32 * q.fixedPath.length;
-    n += 16 * q.compRow.length + 32 * q.compPath.length;
-    for (const f of q.fri) n += 16 * f.leaf.length + 32 * f.path.length;
+    n += 4 * q.traceRow.length + 4 * q.fixedRow.length + 16 * q.compRow.length;
+    for (const f of q.fri) n += 16 * f.leaf.length;
   }
-  return n;
+  return n + 32 * p.siblings.length;
 }
 
 const sk: Digest = randomDigest();
@@ -41,9 +39,9 @@ console.log(`setup ${(performance.now() - t).toFixed(0)} ms`);
 const tree = new NoteTree(depth);
 const a = note(7_000_000_000n);
 const b = note(3_000_000_000n);
-for (let i = 0; i < 37; i++) tree.insert(randomDigest());
-const ia = tree.insert(commitment(a));
-const ib = tree.insert(commitment(b));
+for (let i = 0; i < 18; i++) tree.insertPair(randomDigest(), randomDigest());
+const ia = tree.insertPair(commitment(a), commitment(b));
+const ib = ia + 1;
 const ins: [InputWitness, InputWitness] = [
   { real: true, sk, note: a, path: tree.path(ia) },
   { real: true, sk, note: b, path: tree.path(ib) },
@@ -51,7 +49,7 @@ const ins: [InputWitness, InputWitness] = [
 
 for (let r = 0; r < runs; r++) {
   t = performance.now();
-  const w = buildSpendTrace(depth, ins, [{ note: note(6_000_000_000n) }, { note: note(3_900_000_000n) }], 0n, 100_000_000n, tree.root, 0);
+  const w = buildSpendTrace(depth, ins, [{ note: note(6_000_000_000n) }, { note: note(3_900_000_000n) }], 0n, 100_000_000n, tree.root, tree.insertion(), 0);
   const tw = performance.now() - t;
   const pubs = publicInputs(w.statement);
   t = performance.now();

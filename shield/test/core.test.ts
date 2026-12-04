@@ -18,7 +18,7 @@ import {
   type Fp4,
 } from "../src/field.js";
 import { ntt, intt, cosetEvaluate, cosetInterpolate, evalPoly } from "../src/ntt.js";
-import { MerkleTree, verifyPath, keccak, encodeU32s, Transcript, leadingZeroBits } from "../src/hash.js";
+import { MerkleTree, verifyPath, multiOpen, multiVerify, keccak, encodeU32s, Transcript, leadingZeroBits } from "../src/hash.js";
 import { isIrreducible } from "../src/polyfp.js";
 
 function rnd(): number {
@@ -91,4 +91,37 @@ test("Merkle paths and transcript", () => {
   assert.ok(b.checkGrind(8, n));
   assert.deepEqual(a.sampleIndices(10, 12), b.sampleIndices(10, 12));
   assert.equal(leadingZeroBits(new Uint8Array([0, 0x10])), 11);
+});
+
+test("Merkle multiproof: repeats, any order, exact stream use", () => {
+  const depth = 8;
+  const leaves = Array.from({ length: 1 << depth }, (_, i) => keccak(encodeU32s([i, 7])));
+  const t = new MerkleTree(leaves);
+  let seed = 1;
+  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % n;
+  for (let round = 0; round < 40; round++) {
+    const idx = Array.from({ length: 1 + rnd(40) }, () => rnd(1 << depth));
+    if (round % 5 === 0) idx.push(idx[0], idx[0] ^ 1); // repeats and a sibling pair
+    const open = idx.map((i) => ({ index: i, hash: leaves[i] }));
+    const stream = multiOpen(t, idx);
+    assert.ok(stream.length <= idx.length * depth);
+    assert.equal(multiVerify(t.root, depth, open, stream, 0), stream.length);
+    // with a prefix, the position moves by exactly the stream used
+    assert.equal(multiVerify(t.root, depth, open, [new Uint8Array(32), ...stream], 1), stream.length + 1);
+    if (stream.length) {
+      const bad = stream.slice();
+      bad[rnd(bad.length)] = new Uint8Array(32);
+      assert.equal(multiVerify(t.root, depth, open, bad, 0), -1, "a wrong sibling");
+      assert.equal(multiVerify(t.root, depth, open, stream.slice(0, -1), 0), -1, "a missing sibling");
+    }
+    const wrongLeaf = open.map((o, k) => (k === 0 ? { index: o.index, hash: leaves[(o.index + 1) % leaves.length] } : o));
+    assert.equal(multiVerify(t.root, depth, wrongLeaf, stream, 0), -1, "a wrong leaf");
+  }
+  // the same index opened twice with different data
+  const s2 = multiOpen(t, [3, 3]);
+  assert.equal(multiVerify(t.root, depth, [{ index: 3, hash: leaves[3] }, { index: 3, hash: leaves[4] }], s2, 0), -1);
+  // an index outside the tree
+  assert.equal(multiVerify(t.root, depth, [{ index: 1 << depth, hash: leaves[0] }], multiOpen(t, [0]), 0), -1);
+  // all leaves opened: no siblings at all
+  assert.equal(multiOpen(t, leaves.map((_, i) => i)).length, 0);
 });

@@ -4,16 +4,18 @@ import type { Layout, Proof, QueryOpening } from "./stark.js";
 import type { Air, StarkParams } from "./air.js";
 
 /**
- * Byte format of a proof, as the Solidity verifier reads it from calldata. Every size is fixed by the
- * circuit and the parameters, so every offset is a constant: no length prefixes, no ABI encoding.
+ * Byte format of a proof, as the Solidity verifier reads it from calldata. Everything before the sibling stream has
+ * a size fixed by the circuit and the parameters, so every offset is a constant: no length prefixes, no ABI
+ * encoding. The stream runs to the end of the proof; its length depends on where the queries land.
  * Integers are big-endian; a base element is 4 bytes, an Fp4 element 16 (c0..c3); hashes 32.
  *
  *   traceRoot 32 | compRoot 32
  *   OOD:   traceZ[nT] | traceZW[nT] | fixedZ[nF] | compZ[K]                    (16 each)
  *   friRoots[layers] (32 each) | finalPoly[F] (16 each) | nonce (8)
  *   queries[Q], each:
- *     traceRow[nT] (4 each) | tracePath[logL] | fixedRow[nF] | fixedPath[logL] | compRow[K] (16) | compPath[logL]
- *     per FRI layer l: leaf[8] (16 each) | path[logSize_l − 3]
+ *     traceRow[nT] (4 each) | fixedRow[nF] (4 each) | compRow[K] (16 each) | per FRI layer: leaf[8] (16 each)
+ *   siblings[*] (32 each): Merkle multiproof stream for trace, fixed, composition, then each FRI layer
+ *     (shield/src/hash.ts multiOpen / multiVerify)
  *
  * The OOD block is byte-for-byte what the transcript absorbs, so the verifier hashes calldata directly.
  */
@@ -45,22 +47,31 @@ export function oodBytes(s: ProofShape): number {
 }
 
 export function queryBytes(s: ProofShape): number {
-  let n = 4 * s.nT + 4 * s.nF + 16 * s.K + 3 * 32 * s.logL;
-  for (const ls of s.friLogSizes) n += 8 * 16 + 32 * (ls - 3);
-  return n;
+  return 4 * s.nT + 4 * s.nF + 16 * s.K + 128 * s.friLogSizes.length;
 }
 
-export function proofBytes(s: ProofShape): number {
+/** Bytes before the sibling stream: the part every proof of this shape shares. */
+export function headBytes(s: ProofShape): number {
   return 64 + oodBytes(s) + 32 * s.friLogSizes.length + 16 * s.finalCoeffs + 8 + s.numQueries * queryBytes(s);
+}
+
+/** The most siblings a proof can need: one full path per query and tree (no sharing at all). */
+export function maxSiblings(s: ProofShape): number {
+  return s.numQueries * (3 * s.logL + s.friLogSizes.reduce((a, ls) => a + ls - 3, 0));
+}
+
+export function maxProofBytes(s: ProofShape): number {
+  return headBytes(s) + 32 * maxSiblings(s);
 }
 
 export function serializeProof(p: Proof): Bytes {
   const parts: Bytes[] = [p.traceRoot, p.compRoot, encodeFp4s([...p.traceZ, ...p.traceZW, ...p.fixedZ, ...p.compZ])];
   parts.push(...p.friRoots, encodeFp4s(p.finalPoly), encodeU64(p.nonce));
   for (const q of p.queries) {
-    parts.push(encodeU32s(q.traceRow), ...q.tracePath, encodeU32s(q.fixedRow), ...q.fixedPath, encodeFp4s(q.compRow), ...q.compPath);
-    for (const f of q.fri) parts.push(encodeFp4s(f.leaf), ...f.path);
+    parts.push(encodeU32s(q.traceRow), encodeU32s(q.fixedRow), encodeFp4s(q.compRow));
+    for (const f of q.fri) parts.push(encodeFp4s(f.leaf));
   }
+  parts.push(...p.siblings);
   return concat(...parts);
 }
 
@@ -92,9 +103,11 @@ class Reader {
   }
 }
 
-/** Strict parse: exact length, every field element canonical (< p). */
+/** Strict parse: whole siblings only, within the maximum, every field element canonical (< p). */
 export function deserializeProof(bytes: Bytes, s: ProofShape): Proof {
-  if (bytes.length !== proofBytes(s)) throw new Error(`proof must be ${proofBytes(s)} bytes, got ${bytes.length}`);
+  const head = headBytes(s);
+  if (bytes.length < head || (bytes.length - head) % 32 !== 0 || bytes.length > maxProofBytes(s))
+    throw new Error(`proof must be ${head} bytes plus whole 32-byte siblings (at most ${maxProofBytes(s)}), got ${bytes.length}`);
   const r = new Reader(bytes);
   const many = <T>(n: number, f: () => T): T[] => Array.from({ length: n }, f);
   const traceRoot = r.bytes(32);
@@ -108,12 +121,10 @@ export function deserializeProof(bytes: Bytes, s: ProofShape): Proof {
   const nonce = r.u64();
   const queries: QueryOpening[] = many(s.numQueries, () => ({
     traceRow: many(s.nT, () => r.u32()),
-    tracePath: r.hashes(s.logL),
     fixedRow: many(s.nF, () => r.u32()),
-    fixedPath: r.hashes(s.logL),
     compRow: many(s.K, () => r.fp4()),
-    compPath: r.hashes(s.logL),
-    fri: s.friLogSizes.map((ls) => ({ leaf: many(8, () => r.fp4()), path: r.hashes(ls - 3) })),
+    fri: s.friLogSizes.map(() => ({ leaf: many(8, () => r.fp4()) })),
   }));
-  return { traceRoot, compRoot, traceZ, traceZW, fixedZ, compZ, friRoots, finalPoly, nonce, queries };
+  const siblings = r.hashes((bytes.length - head) / 32);
+  return { traceRoot, compRoot, traceZ, traceZW, fixedZ, compZ, friRoots, finalPoly, nonce, queries, siblings };
 }

@@ -15,6 +15,38 @@ Date: 2026-12-04 · Scope: Phase 0 feasibility of a private pool whose proofs, c
 
 Built from scratch, independently. No code, text, parameters or branding from any other privacy project was used.
 
+## Phase 1 progress (2026-12-04)
+
+The numbers in §2–§3 are the Phase 0 spike. Since then:
+
+| Change | Result |
+|---|---|
+| **Tree update in the circuit** (option (a) of §6.3) | The spend proof also shows that its two outputs land in the next free pair of the note tree and yields the new root. Two more Poseidon2 tracks walk one sibling path: from H(out1‖out2) to `rootNew`, and from H(0‖0) to `root`, so the pair was empty. The contract only stores the root and the next index. Trace 2048 × 78, 44 fixed columns, 364 constraints, 54 public inputs. |
+| **Security level** (§6.1) | 37 queries, 16 grinding bits, final FRI polynomial of degree < 32: **≈ 164 bits conjectured** (about 82 against generic quantum search). |
+| **Merkle multiproof** (§6.2) | Each tree is opened once for all queries. Siblings the verifier can compute itself are never sent, and the stream must be used up exactly. Proof **≈ 76–79 KB**, down from 87 KB, at the higher security level. |
+| **Prover** | ≈ 3.5–4 s in Node at depth 24 (was 2.2–3 s), because the circuit now also updates the tree. |
+| **On-chain cost** | **≈ 9.5M gas per transaction ≈ 0.005 HYPE at 0.5 gwei**: 8.23M execution + 1.25M calldata. |
+
+Where the 8.23M execution gas goes (Foundry, depth 24):
+
+| Part | Gas |
+|---|---|
+| Constraint evaluators (8 contracts, 364 constraints) | 1.57M |
+| DEEP constants and the 74 denominators | 0.61M |
+| Per query × 37: leaf hashes and DEEP | 2.55M |
+| Per query × 37: FRI folds | 1.42M |
+| Per query × 37: final polynomial (degree < 32) | 1.15M |
+| Merkle multiproof, 5 trees | 0.85M |
+
+Cheapest next savings: a smaller final polynomial (adds one FRI layer, saves most of the 1.15M), evaluating the
+fixed selector columns in the verifier instead of opening them, and the Yul optimizer on the core verifier.
+
+Tests: `npm test` in `shield/` 25/25, including multiproof tampering; `FOUNDRY_PROFILE=shield forge test` 5/5,
+including a missing, an extra and a forged sibling.
+
+Still to do in Phase 1: the pool contract (nullifiers, root history, deposit and withdraw, native HYPE first) with
+Foundry tests, ML-KEM note encryption and a note scanner, the relayer flow and the UI.
+
 ---
 
 ## 1. What was built
@@ -126,7 +158,7 @@ The circuit proves the statement. These checks belong to the contract:
 
 ## 6. Open decisions and Phase 1 work
 
-### 6.1 Security level (decide before launch)
+### 6.1 Security level (decided: 164 bits, see Phase 1 progress)
 
 - **Current setting:** 124 bits conjectured classical security. A generic quantum (Grover-type) search roughly halves query-based soundness, so against a quantum attacker this is about 62 bits.
 - **Notes and tree:**

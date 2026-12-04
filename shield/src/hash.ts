@@ -179,6 +179,72 @@ export class MerkleTree {
   }
 }
 
+/**
+ * Batched Merkle openings ("multiproof"). Both sides run the same walk: sort the opened leaves by index, merge
+ * duplicates (their hashes must agree), then climb one level at a time. A node whose sibling is also known is
+ * paired with it; any other node takes its sibling from the stream. The stream therefore holds each needed
+ * sibling exactly once, and a verifier that consumes it exactly knows the prover sent nothing extra.
+ */
+interface Opened {
+  index: number;
+  hash: Bytes;
+}
+
+function sortMerge(leaves: Opened[]): Opened[] | undefined {
+  const s = [...leaves].sort((a, b) => a.index - b.index);
+  const out: Opened[] = [];
+  for (const x of s) {
+    const last = out[out.length - 1];
+    if (last && last.index === x.index) {
+      if (!equalBytes(last.hash, x.hash)) return undefined;
+    } else out.push(x);
+  }
+  return out;
+}
+
+/** The sibling stream that opens `indices` (any order, repeats allowed) of `tree`. */
+export function multiOpen(tree: MerkleTree, indices: number[]): Bytes[] {
+  let cur = [...new Set(indices)].sort((a, b) => a - b);
+  const stream: Bytes[] = [];
+  for (let l = 0; l < tree.depth; l++) {
+    const next: number[] = [];
+    for (let i = 0; i < cur.length; i++) {
+      const idx = cur[i];
+      if ((idx & 1) === 0 && cur[i + 1] === idx + 1) i++;
+      else stream.push(tree.layers[l][idx ^ 1]);
+      next.push(idx >> 1);
+    }
+    cur = next;
+  }
+  return stream;
+}
+
+/**
+ * Checks opened leaves against `root` for a tree of the given depth, reading siblings from `stream` starting at
+ * `pos`. Returns the position after the last sibling used, or -1 if the opening is invalid.
+ */
+export function multiVerify(root: Bytes, depth: number, leaves: Opened[], stream: Bytes[], pos: number): number {
+  let cur = sortMerge(leaves);
+  if (!cur || cur.length === 0) return -1;
+  if (cur[cur.length - 1].index >= 2 ** depth || cur[0].index < 0) return -1;
+  for (let l = 0; l < depth; l++) {
+    const next: Opened[] = [];
+    for (let i = 0; i < cur.length; i++) {
+      const { index, hash } = cur[i];
+      let h: Bytes;
+      if ((index & 1) === 0 && cur[i + 1]?.index === index + 1) h = keccak(hash, cur[++i].hash);
+      else {
+        if (pos >= stream.length) return -1;
+        const sib = stream[pos++];
+        h = index & 1 ? keccak(sib, hash) : keccak(hash, sib);
+      }
+      next.push({ index: index >> 1, hash: h });
+    }
+    cur = next;
+  }
+  return equalBytes(cur[0].hash, root) ? pos : -1;
+}
+
 export function verifyPath(root: Bytes, leafHash: Bytes, index: number, path: Bytes[]): boolean {
   let h = leafHash;
   for (const sib of path) {

@@ -2,7 +2,7 @@ import { P, W, GENERATOR, inv, pow, rootOfUnity } from "../field.js";
 import { keccak, toHex } from "../hash.js";
 import { topo, type Expr } from "../stark/expr.js";
 import type { Setup } from "../stark/stark.js";
-import { proofShape, proofBytes, oodBytes, queryBytes } from "../stark/serialize.js";
+import { proofShape, headBytes, maxProofBytes, oodBytes, queryBytes } from "../stark/serialize.js";
 
 /**
  * Solidity code generation for the on-chain verifier.
@@ -306,14 +306,12 @@ export function emitVerifier(s: Setup, contractName: string, evals: AirEvalChunk
   const OFF_NONCE = OFF_FINAL + 16 * F;
   const OFF_QUERIES = OFF_NONCE + 8;
   const QLEN = queryBytes(shape);
-  const PROOF_LEN = proofBytes(shape);
-  if (OFF_QUERIES + Q * QLEN !== PROOF_LEN) throw new Error("layout mismatch");
-  const Q_TRACE_PATH = 4 * nT;
-  const Q_FIXED = Q_TRACE_PATH + 32 * logL;
-  const Q_FIXED_PATH = Q_FIXED + 4 * nF;
-  const Q_COMP = Q_FIXED_PATH + 32 * logL;
-  const Q_COMP_PATH = Q_COMP + 16 * K;
-  const Q_FRI = Q_COMP_PATH + 32 * logL;
+  const HEAD_LEN = headBytes(shape);
+  const MAX_LEN = maxProofBytes(shape);
+  if (OFF_QUERIES + Q * QLEN !== HEAD_LEN) throw new Error("layout mismatch");
+  const Q_FIXED = 4 * nT;
+  const Q_COMP = Q_FIXED + 4 * nF;
+  const Q_FRI = Q_COMP + 16 * K;
   if (params.grindingBits <= 0 || params.grindingBits > 32) throw new Error("grinding bits out of the supported range");
 
   // memory map (absolute addresses)
@@ -332,7 +330,10 @@ export function emitVerifier(s: Setup, contractName: string, evals: AirEvalChunk
   const AIRIN_LEN = 32 + 4 * NPUB + OOD_LEN;
   const BUF = AIRIN + AIRIN_LEN + 32;
   const BUF_LEN = 32 + Math.max(OOD_LEN, 4 * NPUB, 16 * F, 4 * nT, 4 * nF, 16 * K, 128);
-  const MEM_END = BUF + BUF_LEN + 64;
+  // opened leaves, (index, hash) per query, one table per tree: trace, fixed, composition, FRI layers
+  const T_OPEN = BUF + BUF_LEN + 64;
+  const openAt = (tree: number) => T_OPEN + 64 * Q * tree;
+  const MEM_END = openAt(3 + NL);
 
   const ST0 = toHex(keccak(s.circuitSeed));
   const omegaN = rootOfUnity(air.logN);
@@ -356,11 +357,11 @@ export function emitVerifier(s: Setup, contractName: string, evals: AirEvalChunk
           let t := and(qcur, ${(1 << h) - 1})
           if iszero(eq(ld4(add(lo, shl(4, shr(${h}, qcur)))), val)) { fail(10) }
           calldatacopy(${BUF}, lo, 128)
-          if iszero(eq(merkle(keccak256(${BUF}, 128), t, add(lo, 128), ${h}), calldataload(add(p, ${OFF_FRI_ROOTS + 32 * l})))) { fail(11) }
+          opened(${openAt(3 + l)}, qi, t, keccak256(${BUF}, 128))
           val := fold8(lo, mulmod(${shiftInv}, bpow(${wInv}, t), ${P}), mload(${T_BETAS + 32 * l}))
           qcur := t
         }`);
-    friOff += 128 + 32 * h;
+    friOff += 128;
     shift = pow(shift, 8);
   });
   const finalLog = (lay.friLogSizes.at(-1) ?? logL + 3) - 3;
@@ -431,22 +432,84 @@ ${yulFieldHelpers()}
       function fp4of(st) -> r {
         r := pk(mod(shr(192, st), ${P}), mod(and(shr(128, st), ${M64}), ${P}), mod(and(shr(64, st), ${M64}), ${P}), mod(and(st, ${M64}), ${P}))
       }
-      function merkle(h, idx, off, depth) -> r {
-        for { let i := 0 } lt(i, depth) { i := add(i, 1) } {
-          let sib := calldataload(add(off, shl(5, i)))
-          switch and(idx, 1)
-          case 0 {
-            mstore(0, h)
-            mstore(32, sib)
+      function opened(table, qi, idx, h) {
+        let a := add(table, shl(6, qi))
+        mstore(a, idx)
+        mstore(add(a, 32), h)
+      }
+      // Merkle multiproof (shield/src/hash.ts multiVerify): the ${Q} opened leaves of one tree, in \`table\`, against
+      // \`root\`. Sorts by index, merges repeats (equal hashes required), then climbs, pairing known siblings and
+      // reading the others from calldata at sp. Returns the stream position after the last sibling used, or 0 if the
+      // opening is invalid (a calldata position is never 0 here).
+      function mverify(table, depth, root, sp, end) -> r {
+        for { let i := 1 } lt(i, ${Q}) { i := add(i, 1) } {
+          let a := add(table, shl(6, i))
+          let ki := mload(a)
+          let hi := mload(add(a, 32))
+          let j := i
+          for {} j {} {
+            let b := add(table, shl(6, sub(j, 1)))
+            let kb := mload(b)
+            if iszero(gt(kb, ki)) { break }
+            mstore(add(b, 64), kb)
+            mstore(add(b, 96), mload(add(b, 32)))
+            j := sub(j, 1)
           }
-          default {
-            mstore(0, sib)
-            mstore(32, h)
-          }
-          h := keccak256(0, 64)
-          idx := shr(1, idx)
+          let c := add(table, shl(6, j))
+          mstore(c, ki)
+          mstore(add(c, 32), hi)
         }
-        r := h
+        let n := 1
+        for { let i := 1 } lt(i, ${Q}) { i := add(i, 1) } {
+          let a := add(table, shl(6, i))
+          let last := add(table, shl(6, sub(n, 1)))
+          switch eq(mload(a), mload(last))
+          case 1 { if iszero(eq(mload(add(a, 32)), mload(add(last, 32)))) { leave } }
+          default {
+            let w := add(table, shl(6, n))
+            mstore(w, mload(a))
+            mstore(add(w, 32), mload(add(a, 32)))
+            n := add(n, 1)
+          }
+        }
+        for { let l := 0 } lt(l, depth) { l := add(l, 1) } {
+          let w := 0
+          for { let i := 0 } lt(i, n) { i := add(i, 1) } {
+            let a := add(table, shl(6, i))
+            let idx := mload(a)
+            let h := mload(add(a, 32))
+            let paired := 0
+            if iszero(and(idx, 1)) {
+              if lt(add(i, 1), n) { paired := eq(mload(add(a, 64)), add(idx, 1)) }
+            }
+            switch paired
+            case 1 {
+              mstore(0, h)
+              mstore(32, mload(add(a, 96)))
+              i := add(i, 1)
+            }
+            default {
+              if iszero(lt(sp, end)) { leave }
+              let sib := calldataload(sp)
+              sp := add(sp, 32)
+              switch and(idx, 1)
+              case 0 {
+                mstore(0, h)
+                mstore(32, sib)
+              }
+              default {
+                mstore(0, sib)
+                mstore(32, h)
+              }
+            }
+            let o := add(table, shl(6, w))
+            mstore(o, shr(1, idx))
+            mstore(add(o, 32), keccak256(0, 64))
+            w := add(w, 1)
+          }
+          n := w
+        }
+        if eq(mload(add(table, 32)), root) { r := sp }
       }
       // Σ_i row[i]·gp[i] for n base values at calldata off (4 bytes each), gp packed Fp4 words at memory g
       function rowDot(off, n, g) -> r {
@@ -487,13 +550,13 @@ ${yulFieldHelpers()}
       function checkQuery(p, qi) {
         let q := mload(add(${T_POS}, shl(5, qi)))
         let qb := add(add(p, ${OFF_QUERIES}), mul(qi, ${QLEN}))
-        // trace, fixed and composition rows against their commitments
+        // trace, fixed and composition leaves, checked against their commitments after the loop
         calldatacopy(${BUF}, qb, ${4 * nT})
-        if iszero(eq(merkle(keccak256(${BUF}, ${4 * nT}), q, add(qb, ${Q_TRACE_PATH}), ${logL}), calldataload(p))) { fail(6) }
+        opened(${openAt(0)}, qi, q, keccak256(${BUF}, ${4 * nT}))
         calldatacopy(${BUF}, add(qb, ${Q_FIXED}), ${4 * nF})
-        if iszero(eq(merkle(keccak256(${BUF}, ${4 * nF}), q, add(qb, ${Q_FIXED_PATH}), ${logL}), ${toHex(s.fixedRoot)})) { fail(7) }
+        opened(${openAt(1)}, qi, q, keccak256(${BUF}, ${4 * nF}))
         calldatacopy(${BUF}, add(qb, ${Q_COMP}), ${16 * K})
-        if iszero(eq(merkle(keccak256(${BUF}, ${16 * K}), q, add(qb, ${Q_COMP_PATH}), ${logL}), calldataload(add(p, 32)))) { fail(8) }
+        opened(${openAt(2)}, qi, q, keccak256(${BUF}, ${16 * K}))
         ${cp(10)}
         // DEEP quotient at x_q
         let A := add4(rowDot(qb, ${nT}, ${T_GP}), rowDot(add(qb, ${Q_FIXED}), ${nF}, ${T_GP + 32 * 2 * nT}))
@@ -647,6 +710,20 @@ ${[...evals]
       // 5. queries
       for { let qi := 0 } lt(qi, ${Q}) { qi := add(qi, 1) } { checkQuery(p, qi) }
       ${cp(6)}
+      // 6. every opening against its commitment; the sibling stream must be used up exactly
+      {
+        let end := add(p, proof.length)
+        let sp := add(p, ${HEAD_LEN})
+        sp := mverify(${openAt(0)}, ${logL}, calldataload(p), sp, end)
+        if iszero(sp) { fail(6) }
+        sp := mverify(${openAt(1)}, ${logL}, ${toHex(s.fixedRoot)}, sp, end)
+        if iszero(sp) { fail(7) }
+        sp := mverify(${openAt(2)}, ${logL}, calldataload(add(p, 32)), sp, end)
+        if iszero(sp) { fail(8) }
+${lay.friLogSizes.map((ls, l) => `        sp := mverify(${openAt(3 + l)}, ${ls - 3}, calldataload(add(p, ${OFF_FRI_ROOTS + 32 * l})), sp, end)\n        if iszero(sp) { fail(11) }`).join("\n")}
+        if iszero(eq(sp, end)) { fail(14) }
+      }
+      ${cp(7)}
       mstore(0x40, ${MEM_END})`;
 
   return `// SPDX-License-Identifier: MIT
@@ -660,12 +737,15 @@ ${evals.map((e) => `import {${e.name}} from "./${e.name}.sol";`).join("\n")}
 ///         for the AIR "${air.id}".
 /// @dev Parameters: blowup ${lay.blowup}, ${Q} queries, ${params.grindingBits} grinding bits, FRI folding by 8
 ///      → ~${Q * params.logBlowup + params.grindingBits} bits of conjectured security. Trace 2^${air.logN} × ${nT}, ${nF} fixed columns,
-///      ${air.constraints.length} constraints of degree ≤ ${lay.maxDegree}. Proof: ${PROOF_LEN} bytes, layout in shield/src/stark/serialize.ts.
+///      ${air.constraints.length} constraints of degree ≤ ${lay.maxDegree}. Proof: ${HEAD_LEN} bytes plus a Merkle multiproof stream
+///      (at most ${MAX_LEN} in all), layout in shield/src/stark/serialize.ts.
 contract ${contractName} {
     /// @notice The proof failed check \`code\` (see shield/src/solidity/codegen.ts for the list).
     error VerifyFailed(uint256 code);
 
-    uint256 public constant PROOF_LENGTH = ${PROOF_LEN};
+    /// @notice Every proof is HEAD_LENGTH bytes plus whole 32-byte Merkle siblings, at most MAX_PROOF_LENGTH in all.
+    uint256 public constant HEAD_LENGTH = ${HEAD_LEN};
+    uint256 public constant MAX_PROOF_LENGTH = ${MAX_LEN};
     uint256 public constant NUM_PUBLIC = ${NPUB};
     bytes32 public constant CIRCUIT_SEED = ${toHex(s.circuitSeed)};
     bytes32 public constant FIXED_ROOT = ${toHex(s.fixedRoot)};
@@ -679,11 +759,13 @@ ${evals.map((e, i) => `        AIR${i} = address(new ${e.name}());`).join("\n")}
     }
 
     /// @notice Reverts with VerifyFailed(code) unless \`proof\` proves the statement (\`publics\`, \`extra\`).
-    /// @param proof   the serialized proof, exactly PROOF_LENGTH bytes
+    /// @param proof   the serialized proof: HEAD_LENGTH bytes, then the sibling stream
     /// @param publics the public inputs, each < 2013265921
     /// @param extra   32 bytes bound into the transcript (e.g. a hash of recipient, relayer and fee)
     function verify(bytes calldata proof, uint256[] calldata publics, bytes32 extra) external ${opts.debugGas ? "" : "view "}returns (bool) {
-        if (proof.length != PROOF_LENGTH) revert VerifyFailed(1);
+        if (proof.length < HEAD_LENGTH || proof.length > MAX_PROOF_LENGTH || (proof.length - HEAD_LENGTH) % 32 != 0) {
+            revert VerifyFailed(1);
+        }
         if (publics.length != NUM_PUBLIC) revert VerifyFailed(1);
 ${evals.map((_, i) => `        address air${i} = AIR${i};`).join("\n")}
         assembly {${body}
@@ -709,5 +791,6 @@ export const VERIFY_ERRORS: Record<number, string> = {
   11: "FRI Merkle path",
   12: "FRI final polynomial mismatch",
   13: "AIR evaluator call failed",
+  14: "unused Merkle siblings",
   16: "zero denominator",
 };

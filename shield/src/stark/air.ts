@@ -33,15 +33,16 @@ export interface StarkParams {
 }
 
 /**
- * Default: blowup 16, 27 queries, 16 bits of grinding → about 27·4 + 16 = 124 bits under the usual
- * (conjectured) FRI soundness bound. Folding by 8.
+ * Default: blowup 16, 37 queries, 16 bits of grinding → about 37·4 + 16 = 164 bits under the usual
+ * (conjectured) FRI soundness bound. Folding by 8 down to a final polynomial of degree < 32. Openings are
+ * batched per tree (Merkle multiproof), which keeps the proof under 80 KiB at this level.
  */
 export const DEFAULT_PARAMS: StarkParams = {
   logBlowup: 4,
-  numQueries: 27,
+  numQueries: 37,
   grindingBits: 16,
   friLogArity: 3,
-  friFinalDegree: 8,
+  friFinalDegree: 32,
 };
 
 export function conjecturedSecurityBits(p: StarkParams): number {

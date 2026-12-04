@@ -105,6 +105,10 @@ test("tampering with any part of the proof is rejected", () => {
     ["fri root", (p) => (p.friRoots[0] = new Uint8Array(32))],
     ["trace root", (p) => (p.traceRoot = new Uint8Array(32))],
     ["nonce", (p) => (p.nonce = p.nonce + 1n)],
+    ["first sibling", (p) => (p.siblings[0] = new Uint8Array(32))],
+    ["last sibling", (p) => (p.siblings[p.siblings.length - 1] = new Uint8Array(32).fill(7))],
+    ["missing sibling", (p) => p.siblings.pop()],
+    ["extra sibling", (p) => p.siblings.push(new Uint8Array(32))],
   ];
   for (const [name, mutate] of mutations) {
     const p: Proof = structuredClone(good);

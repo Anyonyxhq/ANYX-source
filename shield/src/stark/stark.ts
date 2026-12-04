@@ -26,7 +26,8 @@ import {
   concat,
   encodeU32s,
   encodeFp4s,
-  verifyPath,
+  multiOpen,
+  multiVerify,
   type Bytes,
 } from "../hash.js";
 import { compileBase, degree, evalFp4 } from "./expr.js";
@@ -86,12 +87,9 @@ export function layout(air: Air, params: StarkParams = DEFAULT_PARAMS): Layout {
 
 export interface QueryOpening {
   traceRow: number[];
-  tracePath: Bytes[];
   fixedRow: number[];
-  fixedPath: Bytes[];
   compRow: Fp4[];
-  compPath: Bytes[];
-  fri: { leaf: Fp4[]; path: Bytes[] }[];
+  fri: { leaf: Fp4[] }[];
 }
 
 export interface Proof {
@@ -105,6 +103,8 @@ export interface Proof {
   finalPoly: Fp4[];
   nonce: bigint;
   queries: QueryOpening[];
+  /** Merkle siblings for all openings, in order: trace, fixed, composition, then each FRI layer (see multiOpen). */
+  siblings: Bytes[];
 }
 
 export interface Setup {
@@ -479,29 +479,34 @@ export function prove(s: Setup, trace: Uint32Array[], publics: number[], opts: P
   const nonce = tr.grind(params.grindingBits);
   lap("grind");
   const positions = tr.sampleIndices(params.numQueries, logL);
+  const friIdx: number[][] = friLayers.map(() => []);
   const queries: QueryOpening[] = positions.map((q) => {
-    const fri: { leaf: Fp4[]; path: Bytes[] }[] = [];
+    const fri: { leaf: Fp4[] }[] = [];
     let qi = q;
     for (let li = 0; li < friLayers.length; li++) {
       const M = friLayers[li].length / FOLD;
       const tIdx = qi % M;
       const leaf: Fp4[] = [];
       for (let j = 0; j < FOLD; j++) leaf.push(friLayers[li][tIdx + j * M]);
-      fri.push({ leaf, path: friTrees[li].path(tIdx) });
+      fri.push({ leaf });
+      friIdx[li].push(tIdx);
       qi = tIdx;
     }
     const compRow: Fp4[] = [];
     for (let k = 0; k < K; k++) compRow.push([chunkLde[k][0][q], chunkLde[k][1][q], chunkLde[k][2][q], chunkLde[k][3][q]]);
     return {
       traceRow: traceLde.map((col) => col[q]),
-      tracePath: traceTree.path(q),
       fixedRow: s.fixedLde.map((col) => col[q]),
-      fixedPath: s.fixedTree.path(q),
       compRow,
-      compPath: compTree.path(q),
       fri,
     };
   });
+  const siblings = [
+    ...multiOpen(traceTree, positions),
+    ...multiOpen(s.fixedTree, positions),
+    ...multiOpen(compTree, positions),
+    ...friTrees.flatMap((t, li) => multiOpen(t, friIdx[li])),
+  ];
 
   lap("queries");
   return {
@@ -515,6 +520,7 @@ export function prove(s: Setup, trace: Uint32Array[], publics: number[], opts: P
     finalPoly,
     nonce,
     queries,
+    siblings,
   };
 }
 
@@ -619,16 +625,20 @@ export function verify(vk: VerifierKey, proof: Proof, publics: number[], extra: 
   for (let j = 0; j < nT; j++) constZW = add4(constZW, mul4(gp[nT + j], proof.traceZW[j]));
 
   const wL = rootOfUnity(logL);
+  if (proof.queries.length !== params.numQueries) fail("opening shape");
+  type Opened = { index: number; hash: Bytes };
+  const traceOpen: Opened[] = [];
+  const fixedOpen: Opened[] = [];
+  const compOpen: Opened[] = [];
+  const friOpen: Opened[][] = lay.friLogSizes.map(() => []);
   positions.forEach((q, qi) => {
     const o = proof.queries[qi];
-    if (o.traceRow.length !== nT || o.fixedRow.length !== nF || o.compRow.length !== K) fail("opening shape");
+    if (o.traceRow.length !== nT || o.fixedRow.length !== nF || o.compRow.length !== K || o.fri.length !== lay.friLogSizes.length)
+      fail("opening shape");
     for (const v of [...o.traceRow, ...o.fixedRow]) if (!(v >= 0 && v < P)) fail("opening out of range");
-    if (!verifyPath(proof.traceRoot, keccak(encodeU32s(o.traceRow)), q, o.tracePath) || o.tracePath.length !== logL)
-      fail("trace Merkle path");
-    if (!verifyPath(vk.fixedRoot, keccak(encodeU32s(o.fixedRow)), q, o.fixedPath) || o.fixedPath.length !== logL)
-      fail("fixed Merkle path");
-    if (!verifyPath(proof.compRoot, keccak(encodeFp4s(o.compRow)), q, o.compPath) || o.compPath.length !== logL)
-      fail("composition Merkle path");
+    traceOpen.push({ index: q, hash: keccak(encodeU32s(o.traceRow)) });
+    fixedOpen.push({ index: q, hash: keccak(encodeU32s(o.fixedRow)) });
+    compOpen.push({ index: q, hash: keccak(encodeFp4s(o.compRow)) });
 
     const x = mul(GENERATOR, pow(wL, q));
     let A: Fp4 = ZERO4;
@@ -656,8 +666,7 @@ export function verify(vk: VerifierKey, proof: Proof, publics: number[], extra: 
       if (!op || op.leaf.length !== FOLD) fail("FRI opening shape");
       for (const v of op.leaf) for (const c of v) if (!(c >= 0 && c < P)) fail("FRI value out of range");
       if (!eq4(op.leaf[jIdx], value)) fail(`FRI layer ${li} value mismatch`);
-      if (!verifyPath(proof.friRoots[li], keccak(encodeFp4s(op.leaf)), tIdx, op.path) || op.path.length !== logSize - 3)
-        fail(`FRI layer ${li} Merkle path`);
+      friOpen[li].push({ index: tIdx, hash: keccak(encodeFp4s(op.leaf)) });
       const xt = mul(shift, pow(rootOfUnity(logSize), tIdx));
       value = foldCoset(op.leaf, inv(xt), betas[li]);
       qcur = tIdx;
@@ -670,5 +679,17 @@ export function verify(vk: VerifierKey, proof: Proof, publics: number[], extra: 
     for (let i = proof.finalPoly.length - 1; i >= 0; i--) pf = add4(scale4(xf, pf), proof.finalPoly[i]);
     if (!eq4(pf, value)) fail("FRI final polynomial mismatch");
   });
+
+  // every opening against its commitment, consuming the sibling stream exactly
+  let pos = 0;
+  const open = (root: Bytes, depth: number, leaves: Opened[], what: string) => {
+    pos = multiVerify(root, depth, leaves, proof.siblings, pos);
+    if (pos < 0) fail(`${what} Merkle path`);
+  };
+  open(proof.traceRoot, logL, traceOpen, "trace");
+  open(vk.fixedRoot, logL, fixedOpen, "fixed");
+  open(proof.compRoot, logL, compOpen, "composition");
+  lay.friLogSizes.forEach((ls, li) => open(proof.friRoots[li], ls - 3, friOpen[li], `FRI layer ${li}`));
+  if (pos !== proof.siblings.length) fail("unused Merkle siblings");
   return true;
 }

@@ -31,23 +31,23 @@ for (const e of evals) {
   writeFileSync(join(srcDir, `${e.name}.sol`), e.source);
   console.log(`${e.name}.sol: constraints ${e.start}..${e.end - 1}, ${e.statements} statements`);
 }
-writeFileSync(join(srcDir, "SpendVerifier.sol"), emitVerifier(s, "SpendVerifier", evals));
+writeFileSync(join(srcDir, "SpendVerifier.sol"), emitVerifier(s, "SpendVerifier", evals, { debugGas: !!process.env.DEBUG_GAS }));
 
 // a real statement: two notes in a tree with other leaves, a private transfer plus a withdrawal
 const sk = randomDigest();
 const pk = ownerKey(sk);
 const note = (value: bigint): Note => ({ pk, rho: randomDigest(), value, token: 0 });
 const tree = new NoteTree(depth);
-for (let i = 0; i < 5; i++) tree.insert(randomDigest());
+for (let i = 0; i < 3; i++) tree.insertPair(randomDigest(), randomDigest());
 const a = note(7_000_000_000n);
 const b = note(3_000_000_000n);
-const ia = tree.insert(commitment(a));
-const ib = tree.insert(commitment(b));
+const ia = tree.insertPair(commitment(a), commitment(b));
+const ib = ia + 1;
 const ins: [InputWitness, InputWitness] = [
   { real: true, sk, note: a, path: tree.path(ia) },
   { real: true, sk, note: b, path: tree.path(ib) },
 ];
-const w = buildSpendTrace(depth, ins, [{ note: note(6_000_000_000n) }, { note: note(2_900_000_000n) }], 0n, 1_100_000_000n, tree.root, 0);
+const w = buildSpendTrace(depth, ins, [{ note: note(6_000_000_000n) }, { note: note(2_900_000_000n) }], 0n, 1_100_000_000n, tree.root, tree.insertion(), 0);
 const publics = publicInputs(w.statement);
 const extra = keccak(new TextEncoder().encode("recipient|relayer|fee"));
 const proof = prove(s, w.trace, publics, { extra });
