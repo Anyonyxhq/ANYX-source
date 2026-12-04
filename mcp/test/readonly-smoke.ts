@@ -24,7 +24,7 @@ for (const [name, args] of [
   ["relayer_health", {}],
   ["token_info", { token }],
   ["token_quote", { token, side: "buy", amount: "1" }],
-  ["account_info", { address: "0x2C4E369f9104B8b62A79c09F04A9136Ed201516f" }],
+  ["account_info", { address: "0xF31A6311253DC358E046C3e5158B1C3dbdf18B78" }],
 ] as const) {
   const r = (await c.callTool({ name, arguments: args })) as any;
   console.log(`\n== ${name}${r.isError ? " (ERROR)" : ""}\n${r.content[0].text.slice(0, 900)}`);

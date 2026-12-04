@@ -63,19 +63,24 @@ Your 24 words are typed into a page our server sends you, so check that page ins
 
 | Contract | Address |
 | --- | --- |
-| Hub | `0x1796428e16DF32323afbf43C3b0cAdBaB73F5F2F` |
-| Account factory | `0x2C4E369f9104B8b62A79c09F04A9136Ed201516f` |
-| Account implementation | `0x959de1C6384515c0AacdA073F23728C2003e571A` |
-| Paymaster | `0x52aeADb0182575C9d9bF79E8D0041B073D2bcf47` |
-| Fee collector | `0xeCD20feDB6BED3Aeca3e553604D34898091660c4` |
-| Mailbox | `0xa48b8e65021F75343b3027638F5DcF510D9FfFA2` |
-| Inheritance | `0x91315FDF1ED9E9aB3dd5a9E659FC1f8AcA53e5eb` |
-| Sealed OTC | `0x276383fA27b8F5BE8D4720486aCcFf310B7F7b9B` |
-| Quantum Canary (contract) | `0x3a8C083B9A64192343A48dC78c1813869Ff54989` |
+| Hub | `0x792B8FdeC167Ea88eC3AC97cd3ef98c96b26E75A` |
+| Account factory | `0xF31A6311253DC358E046C3e5158B1C3dbdf18B78` |
+| Account implementation | `0xd1D24E3A4F3651daB5b56ABCE25396C416f667Df` |
+| Paymaster | `0xC04988215bF315722297D5fE151DA767c2Ca95A0` |
+| Fee collector | `0xFA92F632C34E2e536fe94C532704dc0F62E109a7` |
+| Mailbox | `0x2Fe6Dc984A0406De84D49e7F2665e4c58Bc58d72` |
+| Inheritance | `0x07FB59E5324f0bDa41eb35E078FC5fC87654186c` |
+| Sealed OTC | `0xA09a00bD313b6abBAf6844bbA7d96c58a17b6BED` |
+| Quantum Canary (contract) | `0x9719731709DE4d737a44d61665FA9590a1962a4B` |
 | Canary address (same on every EVM chain) | `0xAc7d3B73Af3841dA7E70f753dc8DF6E19779bb08` |
 | EntryPoint v0.7 | `0x0000000071727De22E5E9d8BAf0edAc6f37da032` |
+| **$ANYX token (official)** | `0x6b49bECB1D9558E670DEE26635daF04263F340d6` |
+| Staking | `0x35e86932078E4e25177486a57B50E9C9E4d93983` |
+| Montra pool id | `0x37ad0d81f2fafd7b70d0b72054db9bf1d7f0e0b2fa8810b80eb951cb72c16c45` |
 
-The $ANYX token, staking and pool addresses are published at the Montra launch. Machine-readable copies live in
+These are the v3 contracts (deployed 2026-12-05). $ANYX trades on [Montra](https://montramarkets.xyz/token/0x6b49becb1d9558e670dee26635daf04263f340d6);
+any other address using the name is not ours. Its Montra creator fees go to the wallet that launched the pool, so the
+fee collector is funded by account fees. Machine-readable copies, earlier versions included, live in
 [contracts/deployments/](contracts/deployments/).
 
 ## Security
