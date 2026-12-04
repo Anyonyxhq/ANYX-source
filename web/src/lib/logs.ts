@@ -10,7 +10,9 @@ const FALLBACK_SPAN = 1_000_000n;
  * block to keep this to a single cheap request.
  */
 export async function fetchLogs<T>(query: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>): Promise<T[]> {
-  const latest = await publicClient.getBlockNumber();
+  // Uncached: right after an operation lands, a block number cached by the receipt poll would end the range before
+  // the block that holds the new logs, and lists would only catch up at their next poll.
+  const latest = await publicClient.getBlockNumber({ cacheTime: 0 });
   try {
     return await query(LOGS_FROM_BLOCK, latest);
   } catch {
