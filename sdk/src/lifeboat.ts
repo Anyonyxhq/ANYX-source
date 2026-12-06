@@ -40,7 +40,7 @@ export async function readBoat(client: PublicClient, lifeboat: Address, wallet: 
 export const hasPendingHaven = (b: LifeboatBoat) => b.pendingHaven !== ZERO;
 
 export interface WatchOptions {
-  /** Wallets per evacuateMany transaction (halved automatically if a batch does not fit in a block). */
+  /** Wallets per evacuateMany transaction (a batch that fails is split until the failing wallet stands alone). */
   batch?: number;
 }
 
@@ -89,36 +89,62 @@ export async function runLifeboatWatch(
   const count = Number(
     (await client.readContract({ address: lifeboat, abi: quantumLifeboatAbi, functionName: "registrantCount" })) as bigint,
   );
-  let batch = Math.max(1, o.batch ?? 20);
-  for (let start = 0; start < count; ) {
-    // Only send for batches with something left to move, so later rounds cost reads, not gas.
+  const size = Math.max(1, o.batch ?? 20);
+
+  // Sends evacuateMany for wallets [start, start + n). A range that fails is split in two until the wallet that breaks
+  // it stands alone, so one hostile wallet (a stranger can register one with tokens built to exhaust gas) cannot hold
+  // up anyone else. A failed send moves nothing, so retrying a part of the range is safe.
+  const evacuate = async (start: number, n: number): Promise<void> => {
+    try {
+      await send(lifeboat, quantumLifeboatAbi, "evacuateMany", [BigInt(start), BigInt(n)]);
+    } catch (e) {
+      if (n === 1) {
+        log.push(`evacuation of wallet #${start} failed: ${(e as Error).message.split("\n")[0]}`);
+        return;
+      }
+      const half = Math.floor(n / 2);
+      await evacuate(start, half);
+      await evacuate(start + half, n - half);
+    }
+  };
+
+  // After Q-Day the registrant list is frozen, so indexes are stable for the whole round.
+  const PAGE = 50;
+  for (let page = 0; page < count; page += PAGE) {
     const wallets = (await client.readContract({
       address: lifeboat,
       abi: quantumLifeboatAbi,
       functionName: "registrants",
-      args: [BigInt(start), BigInt(batch)],
+      args: [BigInt(page), BigInt(PAGE)],
     })) as readonly Address[];
-    const left = await Promise.all(
-      wallets.map(async (w) => {
-        const [, amounts] = (await client.readContract({ address: lifeboat, abi: quantumLifeboatAbi, functionName: "coveredOf", args: [w] })) as readonly [
-          readonly Address[],
-          readonly bigint[],
-        ];
-        return amounts.some((a) => a > 0n);
+    // "left": something to move. "done": nothing to move, so no gas is spent on it. "suspect": the read failed
+    // (a hostile token can make it too costly), so the wallet is tried on its own.
+    const state = await Promise.all(
+      wallets.map(async (w): Promise<"left" | "done" | "suspect"> => {
+        try {
+          const [, amounts] = (await client.readContract({ address: lifeboat, abi: quantumLifeboatAbi, functionName: "coveredOf", args: [w] })) as readonly [
+            readonly Address[],
+            readonly bigint[],
+          ];
+          return amounts.some((x) => x > 0n) ? "left" : "done";
+        } catch {
+          return "suspect";
+        }
       }),
     );
-    if (!left.some(Boolean)) {
-      start += batch;
-      continue;
-    }
-    try {
-      await send(lifeboat, quantumLifeboatAbi, "evacuateMany", [BigInt(start), BigInt(batch)]);
-      start += batch;
-    } catch (e) {
-      if (batch === 1) {
-        log.push(`evacuation of wallet #${start} failed: ${(e as Error).message.split("\n")[0]}`);
-        start += 1;
-      } else batch = Math.max(1, Math.floor(batch / 2));
+    for (let i = 0; i < wallets.length; ) {
+      if (state[i] === "done") {
+        i += 1;
+      } else if (state[i] === "suspect") {
+        await evacuate(page + i, 1);
+        i += 1;
+      } else {
+        // A run of readable wallets, at most `size` long, ending at the last one with something to move.
+        let last = i;
+        for (let j = i; j < wallets.length && j - i < size && state[j] !== "suspect"; j++) if (state[j] === "left") last = j;
+        await evacuate(page + i, last - i + 1);
+        i = last + 1;
+      }
     }
   }
   return log;
