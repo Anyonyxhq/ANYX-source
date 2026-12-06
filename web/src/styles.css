@@ -3633,3 +3633,423 @@ pre {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+
+/* ───────────────────────────── Quantum Lifeboat ───────────────────────────── */
+
+.lb-head .actions {
+  margin-top: 4px;
+}
+.lb-stats {
+  margin-top: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.lb-stats dd {
+  font-family: var(--pixel);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.lb-stat-alarm {
+  color: var(--signal-ink);
+}
+
+.lb-demo {
+  margin: 0;
+  display: grid;
+  gap: 20px;
+  padding: clamp(16px, 2.5vw, 28px);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(var(--rule-soft) 1px, transparent 1px) 0 0 / 100% 28px,
+    var(--paper-3);
+}
+.lb-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+.lb-node {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-height: 236px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  transition: border-color 0.4s var(--ease), background-color 0.4s var(--ease);
+}
+.lb-node h3 {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+}
+.lb-node-sub {
+  font-size: 0.85rem;
+  color: var(--ink-3);
+  margin-top: -6px;
+}
+.lb-node.is-safe {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+.lb-tokens {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.lb-tokens li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+.lb-tokens-in li {
+  border-color: var(--accent);
+  animation: lb-arrive 0.55s var(--ease-out) both;
+}
+.lb-tokens li.lb-empty {
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  color: var(--ink-3);
+  background: none;
+  border-style: dashed;
+  border-color: var(--rule);
+  animation: none;
+}
+@keyframes lb-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lb-mid {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding-inline: 14px;
+}
+.lb-bait {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 14px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  text-align: center;
+  transition: border-color 0.3s var(--ease), background-color 0.3s var(--ease);
+}
+.lb-bait b {
+  font-family: var(--pixel);
+  font-weight: 400;
+  font-size: 1.7rem;
+  line-height: 1.1;
+}
+.lb-bait-k {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+.lb-bait-state {
+  font-size: 0.85rem;
+  color: var(--ok);
+}
+.lb-bait.is-alarm {
+  border-color: var(--signal);
+  background: var(--signal-tint);
+  animation: lb-pulse 1.4s var(--ease) 2;
+}
+.lb-bait.is-alarm .lb-bait-state {
+  color: var(--signal-ink);
+}
+@keyframes lb-pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 77, 61, 0.15);
+  }
+}
+.lb-track {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.lb-track span {
+  position: absolute;
+  top: 0;
+  left: -35%;
+  width: 35%;
+  height: 100%;
+  background: var(--accent);
+  opacity: 0;
+}
+.lb-demo.is-moving .lb-track span {
+  opacity: 1;
+  animation: lb-run 0.8s linear infinite;
+}
+@keyframes lb-run {
+  to {
+    left: 100%;
+  }
+}
+.lb-arrow {
+  font-size: 0.8rem;
+  color: var(--ink-3);
+  text-align: center;
+}
+.lb-phases {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.lb-phases button {
+  width: 100%;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 2px solid var(--rule);
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.3s;
+}
+.lb-phases button:hover {
+  color: var(--ink);
+}
+.lb-phases li.is-past button {
+  border-top-color: var(--accent-ink);
+  color: var(--ink-2);
+}
+.lb-phases button[aria-current="step"] {
+  border-top-color: var(--accent);
+  color: var(--ink);
+}
+.lb-phase-n {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--accent-text);
+}
+.lb-caption {
+  min-height: 3.3em;
+  max-width: 72ch;
+  color: var(--ink);
+}
+.lb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lb-demo figcaption {
+  font-size: 0.85rem;
+  color: var(--ink-3);
+}
+
+.lb-terms {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  border-top: 1px solid var(--rule);
+}
+.lb-terms dt,
+.lb-terms dd {
+  margin: 0;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.lb-terms dt {
+  font-weight: 600;
+  padding-right: 24px;
+}
+.lb-terms dd {
+  color: var(--ink-2);
+  max-width: 64ch;
+}
+
+.lb-gets {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
+}
+.lb-gets li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 18px 20px;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.lb-gets strong {
+  font-weight: 600;
+}
+.lb-gets span {
+  color: var(--ink-2);
+}
+.lb-steps strong {
+  font-weight: 600;
+}
+
+.lb-cancant {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.lb-cancant h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.lb-can,
+.lb-cannot {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+}
+.lb-can li,
+.lb-cannot li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule-soft);
+  color: var(--ink-2);
+}
+.lb-can li::before,
+.lb-cannot li::before {
+  font-family: var(--mono);
+}
+.lb-can li::before {
+  content: "✓";
+  color: var(--ok);
+}
+.lb-cannot li::before {
+  content: "✕";
+  color: var(--signal-ink);
+}
+
+.lb-faq {
+  border-top: 1px solid var(--rule);
+}
+.lb-faq details {
+  border-bottom: 1px solid var(--rule);
+}
+.lb-faq summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 0;
+  font-size: 1rem;
+  color: var(--ink);
+}
+.lb-faq summary::-webkit-details-marker {
+  display: none;
+}
+.lb-faq summary::after {
+  content: "+";
+  font-family: var(--mono);
+  color: var(--accent-text);
+}
+.lb-faq details[open] summary::after {
+  content: "–";
+}
+.lb-faq details p {
+  max-width: 68ch;
+  padding-bottom: 18px;
+  color: var(--ink-2);
+}
+.lb-faq-more {
+  padding-top: 18px;
+}
+.lb-missing {
+  font-size: 0.9rem;
+  color: var(--warn-ink);
+}
+
+@media (max-width: 900px) {
+  .lb-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lb-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .lb-node {
+    min-height: 0;
+  }
+  .lb-mid {
+    padding-inline: 0;
+  }
+  .lb-track {
+    display: none;
+  }
+  .lb-phases {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .lb-phases button {
+    font-size: 0.75rem;
+  }
+  .lb-gets,
+  .lb-cancant {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lb-terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lb-terms dt {
+    border-bottom: 0;
+    padding-bottom: 4px;
+  }
+  .lb-terms dd {
+    padding-top: 0;
+  }
+}
+@media (max-width: 520px) {
+  .lb-phases button {
+    font-size: 0;
+  }
+  .lb-phase-n {
+    font-size: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-tokens-in li,
+  .lb-bait.is-alarm {
+    animation: none;
+  }
+  .lb-demo.is-moving .lb-track span {
+    animation: none;
+    left: 0;
+    width: 100%;
+  }
+}

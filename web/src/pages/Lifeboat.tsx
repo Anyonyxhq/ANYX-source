@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { erc20Abi, getAddress, isAddress, maxUint256, parseEther, type Address } from "viem";
 import { quantumAccountFactoryAbi, quantumHubAbi, quantumLifeboatAbi } from "@sdk/abi.js";
 import { readBoat, hasPendingHaven, type LifeboatBoat } from "@sdk/lifeboat.js";
@@ -14,6 +14,7 @@ import { CORE_ASSETS } from "../lib/assets";
 import { errMsg, fmtDate, fmtDuration, fmtHype, fmtUnits } from "../lib/format";
 import { Addr, ComingSoon, ErrorLine, Field, Loading, Notice, Readout, Section } from "../components/ui";
 import { TxState } from "../components/GasWallet";
+import { LifeboatDemo, LifeboatFaq, PlainWords, SafeByDesign, StepByStep, WhatYouGet } from "./LifeboatGuide";
 
 const WHYPE = CORE_ASSETS.find((a) => a.symbol === "WHYPE")!.address;
 
@@ -75,54 +76,75 @@ async function readTrigger(lifeboat: Address): Promise<Trigger> {
 
 export default function Lifeboat() {
   const app = useApp();
-  const trigger = useAsync(() => readTrigger(DEPLOYMENT.lifeboat!), [], { enabled: !!DEPLOYMENT.lifeboat, interval: 15_000 });
-  const qday = !!trigger.data?.qday || app.qday;
+  const lifeboat = DEPLOYMENT.lifeboat;
+  const trigger = useAsync(() => readTrigger(lifeboat!), [], { enabled: !!lifeboat, interval: 15_000 });
+  const count = useAsync(
+    async () => (await publicClient.readContract({ address: lifeboat!, abi: quantumLifeboatAbi, functionName: "registrantCount" })) as bigint,
+    [],
+    { enabled: !!lifeboat, interval: 30_000 },
+  );
+  // On-chain evidence only: the Canary page's theme preview must not close the Lifeboat.
+  const qday = !!trigger.data?.qday || !!app.canary.data?.contract?.isQDay;
+  const refresh = () => {
+    trigger.reload();
+    count.reload();
+  };
+  const t = trigger.data;
   return (
     <>
-      <header className="page-head">
+      <header className="page-head lb-head">
         <h1 className="display-sm">Quantum Lifeboat</h1>
         <p className="lede">
-          Keep using your ordinary wallet. Register it here with your {BRAND.accountName} as its haven, and approve the tokens
-          you want covered. The moment the Quantum Canary shows that elliptic-curve keys can be broken, anyone can move those
-          tokens into your {BRAND.accountName}, in the same block. No owner, no fee.
+          An emergency exit for the wallet you already use. Keep using it as normal. If quantum computers ever break wallet
+          keys, the Lifeboat moves your tokens into your {BRAND.accountName}, where that attack does not work. No owner, no
+          fee.
         </p>
+        <div className="actions">
+          <a className="btn btn-primary btn-lg" href="#protect">
+            Protect my wallet
+          </a>
+          <a className="btn btn-lg" href="#demo">
+            See how it works
+          </a>
+        </div>
+        {lifeboat && (
+          <dl className="stats lb-stats">
+            <div>
+              <dt>Wallets on board</dt>
+              <dd>{count.data !== undefined ? count.data.toString() : "–"}</dd>
+            </div>
+            <div>
+              <dt>Alarm</dt>
+              <dd className={qday ? "lb-stat-alarm" : undefined}>{t ? (qday ? "Q-Day" : "Armed") : "–"}</dd>
+            </div>
+            <div>
+              <dt>Bait balance</dt>
+              <dd>{t ? fmtHype(t.balance, 4) : "–"}</dd>
+            </div>
+            <div>
+              <dt>Fee</dt>
+              <dd>None</dd>
+            </div>
+          </dl>
+        )}
       </header>
-      <HowItWorks />
-      {trigger.data && <TriggerStatus t={trigger.data} />}
-      {DEPLOYMENT.lifeboat && DEPLOYMENT.hub ? (
-        <Protect lifeboat={DEPLOYMENT.lifeboat} qday={qday} onChange={trigger.reload} />
+      <Section id="demo" title="See it happen" aside={<p>Press play, or step through Q-Day one stage at a time.</p>}>
+        <LifeboatDemo />
+      </Section>
+      <PlainWords />
+      <WhatYouGet />
+      <StepByStep />
+      {lifeboat && DEPLOYMENT.hub ? (
+        <Protect lifeboat={lifeboat} qday={qday} count={count.data} onChange={refresh} />
       ) : (
         <Section id="protect" title="Protect a wallet">
           <ComingSoon what="The Lifeboat" />
         </Section>
       )}
+      <SafeByDesign />
+      {t && <TriggerStatus t={t} />}
+      <LifeboatFaq />
     </>
-  );
-}
-
-function HowItWorks() {
-  return (
-    <Section id="how" title="How it works">
-      <div className="panel-stack">
-        <ol className="docs-list">
-          <li>
-            Connect the wallet you want to protect, and choose its haven: a {BRAND.accountName}. Tokens can only ever go there.
-          </li>
-          <li>Approve the tokens to cover. Nothing moves while elliptic-curve keys hold, and you keep using the wallet as usual.</li>
-          <li>
-            The lifeboat watches the canary's bait itself. The moment HYPE leaves that address, code appears on it, or the hub
-            declares Q-Day, it latches Q-Day for good. Our keeper, or anyone, then calls it, and every covered token goes to
-            your haven.
-          </li>
-        </ol>
-        <Notice kind="warn" title="A head start, not a guarantee">
-          Whoever breaks a wallet's key first can still move its funds directly, before or after the canary. The lifeboat
-          moves your tokens at the first public sign of a break. Native HYPE cannot be approved: wrap it to WHYPE to cover it.
-          A haven change takes 3 days and is impossible after Q-Day, so a key broken just before the canary fires cannot
-          redirect your tokens.
-        </Notice>
-      </div>
-    </Section>
   );
 }
 
@@ -133,7 +155,7 @@ function HowItWorks() {
 function TriggerStatus({ t }: { t: Trigger }) {
   const state = t.qdayAt > 0n ? `Q-Day: latched ${fmtDate(t.qdayAt)}` : t.qday ? "Q-Day: evidence on-chain" : "Armed: watching";
   return (
-    <Section id="trigger" title="The trigger">
+    <Section id="trigger" title="The alarm, live" aside={<p>Read from the chain every 15 seconds.</p>}>
       <div className="panel-stack">
         <Readout
           rows={[
@@ -185,7 +207,7 @@ function ConnectBar() {
   );
 }
 
-function Protect({ lifeboat, qday, onChange }: { lifeboat: Address; qday: boolean; onChange: () => void }) {
+function Protect({ lifeboat, qday, count, onChange }: { lifeboat: Address; qday: boolean; count?: bigint; onChange: () => void }) {
   const { gas } = useApp();
   const owner = gas.address;
   const [version, setVersion] = useState(0);
@@ -195,16 +217,12 @@ function Protect({ lifeboat, qday, onChange }: { lifeboat: Address; qday: boolea
   };
 
   const boat = useAsync(() => readBoat(publicClient, lifeboat, owner!), [owner, version], { enabled: !!owner, interval: 30_000 });
-  const count = useAsync(
-    async () => (await publicClient.readContract({ address: lifeboat, abi: quantumLifeboatAbi, functionName: "registrantCount" })) as bigint,
-    [version],
-  );
 
   return (
     <Section
       id="protect"
       title="Protect a wallet"
-      aside={count.data !== undefined ? <p>{count.data.toString()} {count.data === 1n ? "wallet" : "wallets"} on board.</p> : undefined}
+      aside={count !== undefined ? <p>{count.toString()} {count === 1n ? "wallet" : "wallets"} on board.</p> : undefined}
     >
       <div className="panel-stack">
         <ConnectBar />
@@ -252,7 +270,16 @@ function HavenField({ h, id }: { h: ReturnType<typeof useHaven>; id: string }) {
       <Field
         label={`Haven (your ${BRAND.accountName})`}
         htmlFor={id}
-        hint={h.wallet && h.mine ? "The account open in this browser." : `Open your ${BRAND.accountName} on the Account page to fill this in, or paste its address.`}
+        hint={
+          h.wallet && h.mine ? (
+            "The account open in this browser."
+          ) : (
+            <>
+              Paste the address of your {BRAND.accountName}, or open it in this browser to fill this in.{" "}
+              <a href="/account">No {BRAND.accountName} yet? Create one, free.</a>
+            </>
+          )
+        }
       >
         <input id={id} className="input mono" placeholder="0x…" value={h.input} onChange={(e) => h.setInput(e.target.value)} spellCheck={false} />
       </Field>
@@ -339,6 +366,22 @@ function Register({ lifeboat, owner, onDone }: { lifeboat: Address; owner: Addre
     setPicked(n);
   };
   const chosen = (tokens.data ?? []).filter((t) => sel.has(t.address));
+  const holdsNone = !!tokens.data && tokens.data.every((t) => t.balance === 0n);
+  const approvals = chosen.filter((t) => t.allowance !== maxUint256).length;
+  const confirmations = approvals + 1;
+  const missing = !h.input
+    ? "Step 1: paste the address of your haven."
+    : !h.haven
+      ? "Step 1: the haven is not a valid address yet."
+      : h.checking
+        ? "Checking the haven…"
+        : !h.ok
+          ? `Step 1: the haven has to be a deployed ${BRAND.accountName}.`
+          : chosen.length === 0
+            ? holdsNone
+              ? "Step 2: this wallet holds none of these tokens yet. Wrap some HYPE below, or send tokens to it first."
+              : "Step 2: tick at least one token."
+            : undefined;
 
   const submit = async () => {
     if (!h.haven) return;
@@ -354,18 +397,25 @@ function Register({ lifeboat, owner, onDone }: { lifeboat: Address; owner: Addre
 
   return (
     <div className="panel-form">
-      <h3>Register this wallet</h3>
+      <h3>1. Your haven</h3>
       <HavenField h={h} id="lb-haven" />
-      <h3>Tokens to cover</h3>
+      <h3>2. Tokens to cover</h3>
       {tokens.loading && !tokens.data && <Loading label="Reading balances" />}
       {tokens.error && <ErrorLine error={tokens.error} onRetry={tokens.reload} />}
       {tokens.data && <TokenTable tokens={tokens.data} picked={sel} toggle={toggle} />}
-      <WrapHype owner={owner} onDone={tokens.reload} />
+      <WrapHype owner={owner} onDone={tokens.reload} open={holdsNone} />
+      <h3>3. Confirm</h3>
       <p className="muted">
-        Each token needs one approval (unlimited, so later balances are covered too), then one registration: {chosen.length + 1}{" "}
-        wallet confirmations at most.
+        Each token needs one approval, with no limit so that later balances are covered too, then one sign-up
+        {chosen.length > 0 && (
+          <>
+            : {confirmations} {confirmations === 1 ? "confirmation" : "confirmations"} in your wallet
+          </>
+        )}
+        . Nothing moves until Q-Day.
       </p>
-      <button type="button" className="btn btn-primary btn-fit" disabled={!h.ok || chosen.length === 0 || !!tx.state.busy} onClick={submit}>
+      {missing && <p className="lb-missing">{missing}</p>}
+      <button type="button" className="btn btn-primary btn-fit" disabled={!!missing || !!tx.state.busy} onClick={submit}>
         Approve and register
       </button>
       <TxState s={tx.state} />
@@ -374,10 +424,15 @@ function Register({ lifeboat, owner, onDone }: { lifeboat: Address; owner: Addre
 }
 
 /** Native HYPE cannot be approved; wrapped, it can. */
-function WrapHype({ owner, onDone }: { owner: Address; onDone: () => void }) {
+function WrapHype({ owner, onDone, open }: { owner: Address; onDone: () => void; open?: boolean }) {
   const tx = useWalletTx();
   const bal = useAsync(() => publicClient.getBalance({ address: owner }), [owner, tx.state.done]);
   const [amt, setAmt] = useState("");
+  // Opens by itself for a wallet with nothing to cover, then stays as the user leaves it (so a confirmation stays visible).
+  const [isOpen, setOpen] = useState(!!open);
+  useEffect(() => {
+    if (open) setOpen(true);
+  }, [open]);
   let value: bigint | undefined;
   try {
     value = amt.trim() ? parseEther(amt.trim()) : undefined;
@@ -386,7 +441,7 @@ function WrapHype({ owner, onDone }: { owner: Address; onDone: () => void }) {
   }
   if (!bal.data) return null;
   return (
-    <details className="note">
+    <details className="note" open={isOpen} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Cover native HYPE: wrap it to WHYPE ({fmtHype(bal.data, 4)} in the wallet)</summary>
       <div className="panel-form">
         <p className="muted">Keep some HYPE unwrapped for gas. WHYPE unwraps 1:1 at any time.</p>
