@@ -14,12 +14,13 @@ at all, so there is no elliptic-curve key for a quantum computer to break.
 | **Quantum Account** | 1,024 one-time keys per tree, each burned on-chain after one signature; key rotation keeps the address. Guardians, inheritance, sealed messages (ML-KEM-768) and sealed OTC deals. |
 | **Quantum Canary** | A nothing-up-my-sleeve secp256k1 address derived on-chain, whose key nobody knows. If its balance ever drops, secp256k1 has been broken and the system enters Q-Day mode. It is a backstop, not a guarantee: see the canary page for its limits. |
 | **Keyless treasury** | Fees flow into a contract nobody holds a key to, then to stakers, the canary bounty, operations and capped buybacks, by fixed on-chain rules. See [docs/TOKENOMICS.md](docs/TOKENOMICS.md). |
+| **Quantum Lifeboat** | Covers an ordinary wallet you keep using: register it with a Quantum Account as haven and approve the tokens. It detects Q-Day by itself (HYPE leaving the canary address below its own floor, code at that address, or the hub signal) and latches it for good; then anyone (our relayer watches) moves those tokens to the haven in the same block. Haven changes wait 3 days and freeze on Q-Day. A head start, not a guarantee. |
 | **Exposure tools** | A scanner for any address across five EVM chains, and an index of how much Montra token supply sits behind already-public keys. |
 
 ## Repository
 
 ```text
-contracts/   Foundry: pq/ (QWOTS), account/, canary/, hub/, inheritance/, staking/, fees/, paymaster/, mailbox/, otc/, shield/
+contracts/   Foundry: pq/ (QWOTS), account/, canary/, hub/, inheritance/, staking/, fees/, paymaster/, mailbox/, otc/, lifeboat/, shield/
 sdk/         TypeScript: QWOTS keygen and signing (bit-exact with Solidity), 24-word phrase, QuantumWallet (ERC-4337),
              canary derivation, exposure scanner, ML-KEM sealed messages
 web/         The site and app (Vite + React), served at anyonyx.com
@@ -71,6 +72,7 @@ Your 24 words are typed into a page our server sends you, so check that page ins
 | Mailbox | `0x2Fe6Dc984A0406De84D49e7F2665e4c58Bc58d72` |
 | Inheritance | `0x07FB59E5324f0bDa41eb35E078FC5fC87654186c` |
 | Sealed OTC | `0xA09a00bD313b6abBAf6844bbA7d96c58a17b6BED` |
+| Quantum Lifeboat | `0x2F814406115e35c1c17815AbD3266180Dc9A2A56` |
 | Quantum Canary (contract) | `0x9719731709DE4d737a44d61665FA9590a1962a4B` |
 | Canary address (same on every EVM chain) | `0xAc7d3B73Af3841dA7E70f753dc8DF6E19779bb08` |
 | EntryPoint v0.7 | `0x0000000071727De22E5E9d8BAf0edAc6f37da032` |
@@ -78,7 +80,7 @@ Your 24 words are typed into a page our server sends you, so check that page ins
 | Staking | `0x35e86932078E4e25177486a57B50E9C9E4d93983` |
 | Montra pool id | `0x37ad0d81f2fafd7b70d0b72054db9bf1d7f0e0b2fa8810b80eb951cb72c16c45` |
 
-These are the v3 contracts (deployed 2026-12-05). $ANYX trades on [Montra](https://montramarkets.xyz/token/0x6b49becb1d9558e670dee26635daf04263f340d6);
+These are the v3 contracts (deployed 2026-12-05; the Lifeboat on 2026-12-06). $ANYX trades on [Montra](https://montramarkets.xyz/token/0x6b49becb1d9558e670dee26635daf04263f340d6);
 any other address using the name is not ours. Its Montra creator fees go to the wallet that launched the pool, so the
 fee collector is funded by account fees. Machine-readable copies, earlier versions included, live in
 [contracts/deployments/](contracts/deployments/).

@@ -18,7 +18,7 @@ tar -czf "$TAR" -C "$ROOT/web/dist" .
 "${SSH[@]}" "$HOST" "mkdir -p /opt/quantum-elysium/relayer/deployments /opt/quantum-elysium/indexer/state /opt/quantum-elysium/www/data"
 scp -i "$D/vps_ed25519" -o IdentitiesOnly=yes -q "$ROOT/relayer/dist/relayer.mjs" "$HOST:/opt/quantum-elysium/relayer/"
 scp -i "$D/vps_ed25519" -o IdentitiesOnly=yes -q "$ROOT/indexer/dist/indexer.mjs" "$HOST:/opt/quantum-elysium/indexer/"
-for f in 99901.json 99901-token.json; do
+for f in 99901.json 99901-token.json 99901-lifeboat.json; do
   [ -f "$ROOT/contracts/deployments/$f" ] && scp -i "$D/vps_ed25519" -o IdentitiesOnly=yes -q "$ROOT/contracts/deployments/$f" "$HOST:/opt/quantum-elysium/relayer/deployments/"
 done
 scp -i "$D/vps_ed25519" -o IdentitiesOnly=yes -q "$TAR" "$ROOT/deploy/vps/docker-compose.yml" "$ROOT/deploy/vps/nginx.conf" "$HOST:/opt/quantum-elysium/"

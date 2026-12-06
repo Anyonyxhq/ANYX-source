@@ -43,6 +43,7 @@ const GROUPS: { name: string; secs: Sec[] }[] = [
       { id: "bots", title: "Bot keys" },
       { id: "sealed", title: "Sealed messages and OTC" },
       { id: "canary", title: "Quantum Canary and Q-Day" },
+      { id: "lifeboat", title: "Quantum Lifeboat" },
     ],
   },
   {
@@ -448,6 +449,36 @@ export default function Docs() {
             </p>
           </D>
 
+          <D id="lifeboat">
+            <p>
+              The Lifeboat covers an ordinary wallet you keep using. You register it with a {BRAND.accountName} as its
+              haven and approve the tokens to cover. When the canary shows that secp256k1 is broken, anyone can call the
+              Lifeboat, and the covered tokens move to the haven in the same block. Our relayer watches for this.
+            </p>
+            <p>
+              The Lifeboat detects Q-Day by itself and does not rely on anyone poking the canary. It fires on any of: HYPE
+              leaving the canary's address below the Lifeboat's own floor (recorded at deployment and raised by every
+              Lifeboat transaction), code appearing at that address, or the hub's Q-Day signal. Once it sees evidence it
+              latches Q-Day for good, so sending the HYPE back cannot undo it.
+            </p>
+            <ul className="docs-list">
+              <li>Tokens can only ever go to the wallet's haven. A haven change waits 3 days and is impossible after Q-Day.</li>
+              <li>Before Q-Day the wallet itself can evacuate at any time. Nothing else can move its tokens.</li>
+              <li>Native HYPE cannot be approved. Wrap it to WHYPE to cover it.</li>
+              <li>The contract has no owner, no fee and no upgrade path.</li>
+            </ul>
+            <p>
+              <strong>Limits.</strong> It is a head start, not a guarantee. It acts only when the canary fires, and an
+              attacker can break your wallet's key before the canary's, or move faster than the Lifeboat. The safest place
+              for funds is a {BRAND.accountName}.
+            </p>
+            <p>
+              <a className="link-arrow" href="/lifeboat">
+                Open the Lifeboat
+              </a>
+            </p>
+          </D>
+
           {/* ───────────── token ───────────── */}
           <D id="token">
             <p>
@@ -598,6 +629,7 @@ export default function Docs() {
                 ["Sealed messages", addr(DEPLOYMENT.mailbox)],
                 ["Inheritance", addr(DEPLOYMENT.inheritance)],
                 ["Sealed OTC", addr(DEPLOYMENT.sealedOtc)],
+                ["Quantum Lifeboat", addr(DEPLOYMENT.lifeboat)],
                 ["EntryPoint v0.7", addr(ENTRY_POINT)],
                 [BRAND.tickerTag, addr(BRAND.token.address)],
                 ["Staking", addr(DEPLOYMENT.staking)],

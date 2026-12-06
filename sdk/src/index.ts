@@ -7,4 +7,5 @@ export * from "./account.js";
 export * from "./scanner.js";
 export * from "./keeper.js";
 export * from "./extras.js";
+export * from "./lifeboat.js";
 export * from "./abi.js";

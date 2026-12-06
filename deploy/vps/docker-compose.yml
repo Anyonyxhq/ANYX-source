@@ -61,6 +61,7 @@ services:
     environment:
       DEPLOYMENT: /app/deployments/99901.json
       TOKEN_DEPLOYMENT: /app/deployments/99901-token.json
+      LIFEBOAT_DEPLOYMENT: /app/deployments/99901-lifeboat.json
       PORT: "8788"
       ALLOWED_ORIGIN: ${QE_WEB_ORIGIN}
       RATE_PER_MIN: "30"

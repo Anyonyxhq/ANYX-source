@@ -28,6 +28,11 @@
       "title": "Quantum Canary: an on-chain Q-Day alarm | ANYONYX",
       "description": "HYPE held at an address whose key nobody has. If it ever moves, secp256k1 has been broken, and admin keys freeze on-chain."
     },
+    "lifeboat": {
+      "path": "/lifeboat",
+      "title": "Quantum Lifeboat: move your tokens to safety on Q-Day | ANYONYX",
+      "description": "Register an ordinary wallet. When the on-chain Quantum Canary shows elliptic-curve keys are broken, its approved tokens move to your Quantum Account in the same block."
+    },
     "qday": {
       "path": "/qday",
       "title": "Q-Day clock: when could quantum computers break crypto keys? | ANYONYX",

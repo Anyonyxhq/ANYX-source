@@ -1,0 +1,8 @@
+{
+  "base": "99901",
+  "canary": "0x9719731709DE4d737a44d61665FA9590a1962a4B",
+  "chainId": 99901,
+  "deployBlock": 18460123,
+  "hub": "0x792B8FdeC167Ea88eC3AC97cd3ef98c96b26E75A",
+  "lifeboat": "0x2F814406115e35c1c17815AbD3266180Dc9A2A56"
+}

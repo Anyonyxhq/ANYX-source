@@ -19,6 +19,7 @@ const ExposureIndex = lazy(() => import("./pages/ExposureIndex"));
 const QDayClock = lazy(() => import("./pages/QDayClock"));
 const Inherit = lazy(() => import("./pages/Inherit"));
 const Otc = lazy(() => import("./pages/Otc"));
+const Lifeboat = lazy(() => import("./pages/Lifeboat"));
 const Docs = lazy(() => import("./pages/Docs"));
 
 interface Link {
@@ -33,6 +34,7 @@ const PROOF: Link[] = [
   { id: "flywheel", label: "Keyless treasury", desc: `Where ${BRAND.tickerTag} fees go, by fixed rules.` },
 ];
 const TOOLS: Link[] = [
+  { id: "lifeboat", label: "Quantum Lifeboat", desc: `Your wallet's tokens move to your ${BRAND.accountName} on Q-Day.` },
   { id: "otc", label: "Sealed OTC", desc: "Escrow trades with terms only the two sides can read." },
   { id: "inherit", label: "Claim an inheritance", desc: `For heirs of a ${BRAND.accountName}.` },
 ];
@@ -209,6 +211,8 @@ function Shell() {
         return <Inherit />;
       case "otc":
         return <Otc />;
+      case "lifeboat":
+        return <Lifeboat />;
       case "account":
         return <AccountPage />;
       case "flywheel":

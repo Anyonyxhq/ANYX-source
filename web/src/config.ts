@@ -46,6 +46,8 @@ export interface AppDeployment {
   /** Extras (inheritance, sealed OTC): optional; a page shows "not deployed" while its address is empty. */
   inheritance?: Address;
   sealedOtc?: Address;
+  /** Quantum Lifeboat: optional; its page shows "not deployed" while the address is empty. */
+  lifeboat?: Address;
 }
 
 export const DEPLOYMENT: AppDeployment = {
@@ -60,6 +62,7 @@ export const DEPLOYMENT: AppDeployment = {
   poolId: bytes32(env.VITE_POOL_ID),
   inheritance: addr(env.VITE_INHERITANCE),
   sealedOtc: addr(env.VITE_SEALED_OTC),
+  lifeboat: addr(env.VITE_LIFEBOAT),
 };
 
 /** True when the core account contracts are configured (the factory is what an account needs to exist). */

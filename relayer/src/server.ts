@@ -11,7 +11,8 @@
  *      TOKEN_DEPLOYMENT (path to <id>-token.json, enables the keeper), KEEPER_INTERVAL_SEC (default 300),
  *      ALLOWED_ORIGIN (default *), RATE_PER_MIN (default 30, per client), GLOBAL_RATE_PER_MIN (default 300, all
  *      clients together: protects the RPC quota the indexer shares), SHIELD_POOL (ShieldPool address, enables
- *      /v1/shield/quote and /v1/shield/tx).
+ *      /v1/shield/quote and /v1/shield/tx), LIFEBOAT_DEPLOYMENT (path to <id>-lifeboat.json, enables the Lifeboat
+ *      watcher: evacuates registered wallets on Q-Day, which the Lifeboat detects by itself), LIFEBOAT_INTERVAL_SEC (default 10).
  *
  * Every bundle is simulated first, but a simulation can pass and the bundle still revert on chain, at the relayer's
  * expense. The rules below close the ways a client could arrange that on purpose:
@@ -36,9 +37,10 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { elysium, EXTERNAL } from "../../sdk/src/addresses.js";
-import { entryPointAbi, quantumAccountFactoryAbi } from "../../sdk/src/abi.js";
+import { entryPointAbi, quantumAccountFactoryAbi, quantumLifeboatAbi } from "../../sdk/src/abi.js";
 import { deserializeOp, type UserOp } from "../../sdk/src/account.js";
 import { runKeeper } from "../../sdk/src/keeper.js";
+import { runLifeboatWatch } from "../../sdk/src/lifeboat.js";
 import { makeShieldRelay, MAX_SHIELD_BODY, StaleRootError, BusyError } from "./shield.js";
 
 const RPC = process.env.RPC_URL ?? "https://rpc.elysium.kinetiq.xyz";
@@ -355,4 +357,40 @@ if (tokPath && existsSync(tokPath)) {
   setInterval(tick, every);
   void tick();
   console.log(`keeper every ${every / 1000}s`);
+}
+
+// ───────────────────────────── optional Lifeboat watcher ─────────────────────────────
+
+const lifeboatPath = process.env.LIFEBOAT_DEPLOYMENT;
+if (lifeboatPath && existsSync(lifeboatPath)) {
+  const lb = JSON.parse(readFileSync(lifeboatPath, "utf8")) as { lifeboat: Address; canary: Address };
+  // Short: on Q-Day every block counts. Before it, a round is two or three cheap reads.
+  const every = Number(process.env.LIFEBOAT_INTERVAL_SEC ?? 10) * 1000;
+  // After a full evacuation round, only come back now and then for balances that arrive later.
+  const AFTER_QDAY_EVERY_MS = 10 * 60_000;
+  let lastFullRound = 0;
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const qday = (await client.readContract({
+        address: lb.lifeboat,
+        abi: quantumLifeboatAbi,
+        functionName: "isQDay",
+      })) as boolean;
+      if (qday && Date.now() - lastFullRound < AFTER_QDAY_EVERY_MS) return;
+      const queued = { ...wallet, writeContract: (a: any) => enqueue(() => wallet.writeContract(a)) };
+      const log = await runLifeboatWatch(client as any, queued as any, lb.lifeboat, lb.canary);
+      if (qday) lastFullRound = Date.now();
+      log.forEach((l) => console.log("[lifeboat]", l));
+    } catch (e) {
+      console.error("[lifeboat]", reason(e));
+    } finally {
+      running = false;
+    }
+  };
+  setInterval(tick, every);
+  void tick();
+  console.log(`lifeboat watcher every ${every / 1000}s (${lb.lifeboat})`);
 }

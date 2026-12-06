@@ -187,6 +187,11 @@ function Result({ res, full }: { res: CheckResult; full?: boolean }) {
               Move to a {BRAND.accountName}
             </a>
           )}
+          {!res.qa && v !== "contract" && DEPLOYMENT.lifeboat && (
+            <a className="link-arrow" href="/lifeboat">
+              Keep it, covered by the Lifeboat
+            </a>
+          )}
           {!full && (
             <a className="link-arrow" href={`/scanner?a=${res.address}`}>
               Chain-by-chain report
